@@ -171,7 +171,7 @@ def test_system_prompt_forbids_trade_calls_while_there_are_no_user_rules():
 # ---------------------------------------------------------------- 工具
 def test_every_tool_is_read_only_by_name_and_has_a_schema():
     tools = agent_tools.build("alice")
-    assert set(tools) == {"get_holdings", "get_quote", "get_indicators", "get_market", "get_t_journal", "search_stock"}
+    assert set(tools) == {"get_holdings", "get_quote", "get_indicators", "get_market", "get_t_journal", "search_stock", "get_lhb", "check_recommended_stock"}
     assert all(t.parameters["type"] == "object" and t.label and t.description for t in tools.values())
 
 

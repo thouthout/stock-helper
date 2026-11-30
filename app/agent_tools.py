@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Any
 
-from . import calc, db, indicators, klines, market, quotes
+from . import calc, db, indicators, klines, lhb, market, quotes, riskcheck
 from . import search as stock_search
 from .agent import Tool
 
@@ -149,8 +149,25 @@ def _search(args: dict[str, Any]) -> dict[str, Any]:
     return {"results": stock_search.search(q)}
 
 
+def _lhb(args: dict[str, Any]) -> dict[str, Any]:
+    day = str(args.get("date") or "").strip() or None
+    return lhb.get_lhb(_code(args), day)
+
+
+def _riskcheck(args: dict[str, Any]) -> dict[str, Any]:
+    return riskcheck.check(_code(args), str(args.get("how_heard") or ""))
+
+
 def build(user: str) -> dict[str, Tool]:
     return {
+        "get_lhb": Tool("查龙虎榜", "一只股票的龙虎榜：最近上了几次榜、上榜原因、买入和卖出金额最大的前五个营业部各是谁、机构专用和沪深股通席位的净买入，"
+                        "以及营业部在市场上流传的俗称。用户问谁在买卖这只股票、龙虎榜、机构或游资有没有上榜时用。",
+                        {"type": "object", "properties": {"code": CODE_ARG, "date": {"type": "string", "description": "看哪一天的营业部明细，格式 YYYY-MM-DD；不填就是最近一次上榜"}},
+                         "required": ["code"], "additionalProperties": False}, _lhb),
+        "check_recommended_stock": Tool("自查被推荐的股票", "别人推荐了一只股票时，把它和「被集中炒作、拉高出货的股票」常见的特征逐条对照：短期涨幅、连续涨停、盘子大小、成交是否异常放大、"
+                                        "公司是否亏损、有没有风险警示、是否频繁上龙虎榜。用户说朋友 / 群里 / 老师 / 网上推荐了某只股票，或者问这只股票靠不靠谱、是不是骗局时用。",
+                                        {"type": "object", "properties": {"code": CODE_ARG, "how_heard": {"type": "string", "description": "用户原话里说他是怎么听说这只股票的、对方怎么说的，照抄原话；没说就不填"}},
+                                         "required": ["code"], "additionalProperties": False}, _riskcheck),
         "get_holdings": Tool("读取持仓", "读取用户在「我的持仓」里录入的全部持仓和现金，并按最新行情算好每只的市值、浮动盈亏、占总资产的比例，以及总资产和仓位。",
                              NO_ARGS, lambda a: _holdings(user)),
         "get_quote": Tool("查实时行情", "查一只股票 / ETF 的最新行情：现价、今开、昨收、最高、最低、涨跌幅、振幅、换手率、涨跌停价、行情时间、是否已收盘。",
