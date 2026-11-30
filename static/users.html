@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>用户管理</title>
+<script src="nav.js"></script>
+<style>
+:root{
+  --bg:#f6f5f1;--surface:#fff;--ink:#1d1f24;--ink2:#5b616b;--line:#e4e2db;
+  --accent:#1f6f6b;--accent-bg:#e3f0ee;
+  --ok:#1f7a4d;--ok-bg:#e2f2e8;--warn:#9a6410;--warn-bg:#faefd9;--bad:#b3362d;--bad-bg:#fae4e1;
+  --shadow:0 1px 2px rgba(30,32,36,.05),0 8px 24px rgba(30,32,36,.06);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#15171a;--surface:#1e2125;--ink:#ecebe6;--ink2:#a2a7ae;--line:#32363c;
+    --accent:#5fc2bb;--accent-bg:#203836;
+    --ok:#6ccb94;--ok-bg:#1d3326;--warn:#e0b45c;--warn-bg:#3a2f18;--bad:#f08a80;--bad-bg:#3b2220;
+    --shadow:none;
+  }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+a{color:var(--accent)}
+.wrap{max-width:1760px;margin:0 auto;padding:28px 32px 56px}
+@media (max-width:760px){.wrap{padding:20px 14px 40px}}
+h1{font-size:26px;margin:0 0 4px;font-weight:650}
+.sub{color:var(--ink2);margin:0 0 16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:22px;box-shadow:var(--shadow)}
+.two{display:grid;grid-template-columns:minmax(300px,1fr) minmax(0,2.4fr);gap:20px;align-items:start}
+.two .row{grid-template-columns:1fr}
+@media (max-width:1100px){.two{grid-template-columns:minmax(0,1fr)}}
+.two>.card{min-width:0}
+.card h2{font-size:18px;margin:0 0 12px;font-weight:650}
+.card h2 small{font-weight:400;font-size:12px;color:var(--ink2);margin-left:8px}
+.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (max-width:560px){.row{grid-template-columns:1fr}}
+label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--ink2)}
+input[type=text]{width:100%;font:inherit;font-size:14px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
+input:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.btn{font:inherit;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:10px;padding:9px 16px;cursor:pointer;transition:border-color .15s,background .15s}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--surface);font-weight:600}
+.btn.danger{color:var(--bad)}
+.btn.sm{padding:4px 10px}
+.row2{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.hint{font-size:12px;color:var(--ink2)}
+.msg.ok{color:var(--ok)}.msg.bad{color:var(--bad)}
+.card+.card{margin-top:20px}
+.empty{color:var(--ink2);padding:6px 0}
+.apps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.apps li{border:1px solid var(--warn);background:var(--warn-bg);border-radius:12px;padding:14px 16px;min-width:0}
+.apps .nm{font-size:16px;font-weight:650;word-break:break-all}
+.apps dl{margin:8px 0 12px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;font-size:12px}
+.apps dt{color:var(--ink2)}.apps dd{margin:0;word-break:break-word}
+.acts{display:flex;gap:6px;flex-wrap:wrap}
+.tbl{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:760px}
+th{font-size:12px;color:var(--ink2);font-weight:500;text-align:left;padding:0 8px 8px;white-space:nowrap}
+td{padding:10px 8px;border-top:1px solid var(--line);vertical-align:top}
+td.nm{font-weight:650;white-space:nowrap}
+td.contact{font-size:12px;color:var(--ink2);max-width:260px;word-break:break-word}
+td.when{font-size:12px;color:var(--ink2);white-space:nowrap}
+.pill{display:inline-block;font-size:12px;font-weight:600;padding:1px 9px;border-radius:999px;white-space:nowrap;background:var(--bg);color:var(--ink2);border:1px solid var(--line)}
+.pill.active{background:var(--ok-bg);color:var(--ok);border-color:transparent}
+.pill.pending{background:var(--warn-bg);color:var(--warn);border-color:transparent}
+.pill.rejected,.pill.disabled{background:var(--bad-bg);color:var(--bad);border-color:transparent}
+.pill.admin{background:var(--accent-bg);color:var(--accent);border-color:transparent}
+.who{display:flex;align-items:center;gap:10px;min-width:0}
+.uav{width:36px;height:36px;flex:none;border-radius:50%;display:grid;place-items:center;overflow:hidden;background:var(--accent-bg);color:var(--accent);font-weight:700;font-size:14px}
+.uav img{width:100%;height:100%;object-fit:cover;display:block}
+td{vertical-align:middle}
+/* 手机上表格改成一人一张卡片：不然 8 列挤在一起，操作按钮竖着叠起来，一行会非常高 */
+@media (max-width:760px){
+  table{min-width:0}thead{display:none}
+  tbody tr{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:14px 0;border-top:1px solid var(--line)}
+  tbody tr:first-child{border-top:0;padding-top:4px}
+  td{display:block;border:0;padding:0}
+  td.nm{flex:1 1 auto;min-width:0}
+  td:nth-child(n+4){flex:0 0 100%}
+  td.contact{max-width:none}
+  td:nth-child(4)::before{content:"说明 / 联系方式　"}td:nth-child(5)::before{content:"申请时间　"}td:nth-child(6)::before{content:"最近登录　"}td:nth-child(7)::before{content:"数据　"}
+  td:nth-child(n+4)::before{color:var(--ink2);font-size:12px}
+  td:nth-child(8){margin-top:4px}
+}
+.self{font-size:12px;color:var(--ink2);font-weight:400;margin-left:4px}
+.foot{color:var(--ink2);font-size:12px;margin-top:20px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>用户管理</h1>
+  <p class="sub">审批新的账号申请，管理已有账号。只有管理员能看到这个页面；这里只管账号，看不到别人的交易记录。<span class="hint" id="who" style="margin-left:8px"></span></p>
+  <div class="hint msg" id="msg" role="status" style="min-height:20px;margin-bottom:8px"></div>
+
+  <div class="card">
+    <h2>待审批<small id="pcount"></small></h2>
+    <div id="pending"><div class="empty">加载中…</div></div>
+  </div>
+
+  <div class="card">
+    <h2>已处理的账号<small id="count"></small></h2>
+    <div id="list"><div class="empty">加载中…</div></div>
+  </div>
+
+  <p class="foot">通过：账号马上可以登录。拒绝 / 停用：不能登录，已登录的立刻被退出，数据保留。删除：只能删待审批或已拒绝的申请，申请人填的邮箱、电话一起删掉。重置密码：由你设一个新密码再告诉本人，旧的登录全部失效；对方登录后可以在「个人信息 → 修改密码」里换成自己的。你不能停用、降级自己，系统至少保留一个管理员。</p>
+</div>
+
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  var esc=function(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
+  var ST={pending:'待审批',active:'正常',rejected:'已拒绝',disabled:'已停用'};
+  var users=[],meName='';
+
+  function say(text,kind){var el=$('msg');el.textContent=text||'';el.className='hint msg'+(kind?' '+kind:'')}
+  function ask(msg){try{return confirm(msg)}catch(e){return false}}
+  function when(v){if(!v)return '—';var d=new Date(v);var p=function(n){return String(n).padStart(2,'0')};
+    return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes())}
+  function req(url,opt){
+    opt=Object.assign({credentials:'same-origin'},opt||{});
+    return fetch(url,opt).then(function(r){
+      return r.text().then(function(t){var j=null;try{j=t?JSON.parse(t):null}catch(e){}return {status:r.status,ok:r.ok,json:j}});
+    });
+  }
+  function detail(r,fallback){return r.json&&typeof r.json.detail==='string'?r.json.detail:fallback+'（'+r.status+'）'}
+  function btn(act,label,cls){return '<button class="btn sm'+(cls?' '+cls:'')+'" type="button" data-act="'+act+'">'+label+'</button>'}
+  /* 头像：有就显示图片，没有就显示昵称或用户名的第一个字 */
+  function avatar(u){
+    var nm=u.nickname||u.user;
+    return '<span class="uav">'+(u.avatar?'<img alt="" loading="lazy" src="api/admin/users/'+encodeURIComponent(u.user)+'/avatar?v='+encodeURIComponent(u.avatar)+'">':esc(nm.charAt(0).toUpperCase()))+'</span>';
+  }
+  function contact(u){
+    var a=[];
+    if(u.note)a.push('说明：'+esc(u.note));
+    if(u.email)a.push('邮箱：'+esc(u.email));
+    if(u.phone)a.push('电话：'+esc(u.phone));
+    return a.join('<br>');
+  }
+
+  function render(){
+    var pend=users.filter(function(u){return u.status==='pending'});
+    $('pcount').textContent=pend.length?pend.length+' 个申请等你处理':'';
+    $('pending').innerHTML=pend.length?'<ul class="apps">'+pend.map(function(u){
+      return '<li data-user="'+esc(u.user)+'"><div class="who">'+avatar(u)+'<div class="nm">'+esc(u.user)+'</div></div><dl>'+
+        '<dt>申请时间</dt><dd>'+when(u.created_at)+'</dd>'+
+        '<dt>申请说明</dt><dd>'+(u.note?esc(u.note):'没填')+'</dd>'+
+        '<dt>邮箱</dt><dd>'+(u.email?esc(u.email):'没填')+'</dd>'+
+        '<dt>电话</dt><dd>'+(u.phone?esc(u.phone):'没填')+'</dd></dl>'+
+        '<div class="acts">'+btn('approve','通过','primary')+btn('reject','拒绝','danger')+btn('delete','删除申请')+'</div></li>';
+    }).join('')+'</ul>':'<div class="empty">没有等待审批的申请。</div>';
+
+    var rest=users.filter(function(u){return u.status!=='pending'});
+    $('count').textContent=rest.length?'共 '+rest.length+' 个':'';
+    $('list').innerHTML=rest.length?'<div class="tbl"><table><thead><tr><th>用户名</th><th>状态</th><th>角色</th><th>说明 / 联系方式</th><th>申请时间</th><th>最近登录</th><th>数据</th><th>操作</th></tr></thead><tbody>'+
+      rest.map(function(u){
+        var me=u.user===meName,a=[];
+        if(u.status==='rejected'){a.push(btn('approve','改为通过'),btn('delete','删除申请','danger'))}
+        else{
+          if(u.status==='active'&&!me)a.push(btn('disable','停用','danger'));
+          if(u.status==='disabled')a.push(btn('enable','恢复'));
+          if(u.status==='active'&&u.role==='user')a.push(btn('make_admin','设为管理员'));
+          if(u.role==='admin'&&!me)a.push(btn('make_user','取消管理员'));
+          a.push(btn('password','重置密码'));
+        }
+        return '<tr data-user="'+esc(u.user)+'"><td class="nm"><div class="who">'+avatar(u)+'<div>'+esc(u.user)+(me?'<span class="self">（你）</span>':'')+(u.nickname?'<div class="self" style="margin:0">'+esc(u.nickname)+'</div>':'')+'</div></div></td>'+
+          '<td><span class="pill '+u.status+'">'+ST[u.status]+'</span></td>'+
+          '<td><span class="pill'+(u.role==='admin'?' admin':'')+'">'+(u.role==='admin'?'管理员':'普通用户')+'</span></td>'+
+          '<td class="contact">'+(contact(u)||'—')+'</td><td class="when">'+when(u.created_at)+'</td><td class="when">'+when(u.last_login)+'</td>'+
+          '<td class="when">'+u.stocks+' 只股票 · '+u.days+' 天记录</td><td><div class="acts">'+a.join('')+'</div></td></tr>';
+      }).join('')+'</tbody></table></div>':'<div class="empty">还没有账号。</div>';
+  }
+
+  function load(){
+    return req('api/admin/users').then(function(r){
+      if(!r.ok)throw new Error(detail(r,'加载失败'));
+      users=r.json.users||[];meName=r.json.me||'';
+      $('who').textContent='当前账号：'+meName+'（管理员）';
+      render();
+      if(window.T0Nav&&window.T0Nav.refresh)window.T0Nav.refresh();          // 菜单上的待审批角标跟着更新
+    }).catch(function(e){say(e.message,'bad');$('pending').innerHTML='';$('list').innerHTML=''});
+  }
+
+  var CONFIRM={
+    reject:function(n){return '拒绝 '+n+' 的申请？对方将不能登录。'},
+    disable:function(n){return '停用 '+n+'？对方会立刻被退出，不能再登录；数据保留，以后可以恢复。'},
+    make_admin:function(n){return '把 '+n+' 设为管理员？管理员可以审批申请、停用别人的账号、重置别人的密码。'},
+    make_user:function(n){return '取消 '+n+' 的管理员身份？'},
+    delete:function(n){return '删除 '+n+' 的申请？申请人填的说明、邮箱、电话会一起删掉，无法恢复。'}
+  };
+  var DONE={approve:'已通过',reject:'已拒绝',disable:'已停用',enable:'已恢复',make_admin:'已设为管理员',make_user:'已取消管理员',delete:'已删除申请',password:'密码已重置'};
+
+  function act(name,what){
+    var p;
+    if(what==='password'){
+      var pw;try{pw=prompt('给 '+name+' 设一个新密码（至少 8 位）。设好后请告诉本人；对方所有已登录的设备会被退出。')}catch(e){pw=null}
+      if(pw==null)return;
+      if(pw.length<8)return say('密码至少 8 位，没有修改。','bad');
+      p=req('api/admin/users/'+encodeURIComponent(name)+'/password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:pw})});
+    }else{
+      if(CONFIRM[what]&&!ask(CONFIRM[what](name)))return;
+      p=what==='delete'?req('api/admin/users/'+encodeURIComponent(name),{method:'DELETE'})
+        :req('api/admin/users/'+encodeURIComponent(name)+'/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:what})});
+    }
+    say('处理中…');
+    p.then(function(r){
+      if(!r.ok)throw new Error(detail(r,'操作失败'));
+      return load().then(function(){say(name+'：'+DONE[what],'ok')});
+    }).catch(function(e){say(e.message,'bad');load()});
+  }
+
+  document.addEventListener('click',function(e){
+    var b=e.target.closest('[data-act]');if(!b)return;
+    var row=b.closest('[data-user]');if(!row)return;
+    act(row.getAttribute('data-user'),b.getAttribute('data-act'));
+  });
+  load();
+})();
+</script>
+</body>
+</html>

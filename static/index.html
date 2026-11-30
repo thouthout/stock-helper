@@ -1,0 +1,891 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>做T助手</title>
+<script src="nav.js"></script>
+<style>
+:root{
+  --bg:#f6f5f1;--surface:#fff;--ink:#1d1f24;--ink2:#5b616b;--line:#e4e2db;
+  --accent:#1f6f6b;--accent-bg:#e3f0ee;--note:#4a54b8;--note-bg:#e8eaf8;
+  --ok:#1f7a4d;--ok-bg:#e2f2e8;--warn:#9a6410;--warn-bg:#faefd9;--bad:#b3362d;--bad-bg:#fae4e1;
+  --up:#d1242f;--down:#1a7f4b;
+  --shadow:0 1px 2px rgba(30,32,36,.05),0 8px 24px rgba(30,32,36,.06);
+  --band:#cfe5e2;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#15171a;--surface:#1e2125;--ink:#ecebe6;--ink2:#a2a7ae;--line:#32363c;
+    --accent:#5fc2bb;--accent-bg:#203836;--note:#a9b1f5;--note-bg:#272b4a;
+    --ok:#6ccb94;--ok-bg:#1d3326;--warn:#e0b45c;--warn-bg:#3a2f18;--bad:#f08a80;--bad-bg:#3b2220;
+    --up:#ff7b72;--down:#56d364;
+    --shadow:none;
+    --band:#2a4744;
+  }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+.wrap{max-width:1760px;margin:0 auto;padding:28px 32px 56px}
+@media (max-width:760px){.wrap{padding:20px 14px 40px}}
+.head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:16px}
+h1{font-size:26px;margin:0 0 4px;font-weight:650}
+/* 标题右边的纪律口号：小字、四种颜色，只占标题这一行的空位；窗口窄了自动换到标题下面 */
+.titlebar{display:flex;align-items:center;gap:6px 18px;flex-wrap:wrap;margin-bottom:4px}
+.titlebar h1{margin:0;white-space:nowrap}
+.head>div:first-child{min-width:0;max-width:100%}        /* 标题这一栏是 flex 子项：不加这句，一行排不下的口号会把整页撑宽 */
+.mottos{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 8px;flex:1;min-width:0}
+.mottos li{font-size:12.5px;line-height:1.5;font-weight:600;padding:2px 10px;border-radius:999px;white-space:nowrap}
+.mottos .m1{color:var(--bad);background:var(--bad-bg)}
+.mottos .m2{color:var(--warn);background:var(--warn-bg)}
+.mottos .m3{color:var(--accent);background:var(--accent-bg)}
+.mottos .m4{color:var(--note);background:var(--note-bg)}
+@media (max-width:760px){.mottos{flex:0 0 100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}.mottos::-webkit-scrollbar{display:none}}   /* 手机上只占一行，左右滑着看 */
+.sub{color:var(--ink2);margin:0}
+.mkt{margin:-8px 0 16px;padding:10px 16px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);font-size:13px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.mkt[hidden]{display:none}
+.mkt .mrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 0}
+.mkt .mrow+.mrow{margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+.mkt .mrow>span{display:inline-flex;align-items:baseline;gap:6px;padding:0 16px;border-left:1px solid var(--line);white-space:nowrap}
+.mkt .mrow>span:first-child{padding-left:0;border-left:0}
+.mkt b{color:var(--ink);font-size:17px;font-weight:700;letter-spacing:-.01em}.mkt b.up{color:var(--up)}.mkt b.down{color:var(--down)}
+.mkt .idx b{font-size:15px}.mkt .idx i{font-style:normal;font-weight:600}.mkt .idx i.up{color:var(--up)}.mkt .idx i.down{color:var(--down)}
+.mkt .tag{align-self:center;background:var(--ink);color:var(--surface);font-weight:600;font-size:12px;border-radius:6px;padding:2px 8px}
+.mkt .pill{align-self:center;font-size:12px;font-weight:700;border-radius:999px;padding:1px 10px;color:#fff}
+.mkt .pill.up{background:var(--up)}.mkt .pill.down{background:var(--down)}.mkt .pill.flat{background:var(--ink2)}
+.mkt .mrow>span.src{margin-left:auto;border-left:0;padding-right:0;font-size:11px}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .mkt .pill{color:#15171a}}
+.mkt .msum{display:none}
+/* 手机上：默认收成一行摘要（上证指数 + 成交额 + 放量/缩量），点一下展开成两列的格子，不用左右滑 */
+@media (max-width:760px){
+  .mkt{padding:0}
+  .mkt .msum{display:flex;align-items:center;gap:8px;width:100%;padding:10px 12px;background:none;border:0;font:inherit;font-size:13px;color:var(--ink2);text-align:left;cursor:pointer;min-width:0}
+  .mkt .msum .sx{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mkt .msum b{font-size:14px}.mkt .msum .arr{flex:none;transition:transform .15s}
+  .mkt.open .msum .arr{transform:rotate(180deg)}
+  .mkt:not(.open) .mrow{display:none}
+  .mkt.open .mrow{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin:0;padding:10px 12px;border-top:1px solid var(--line)}
+  .mkt .mrow>span{padding:0;border-left:0;flex-wrap:wrap;gap:2px 6px;white-space:normal}
+  .mkt .mrow>span:not(.idx){grid-column:1/-1}
+  .mkt b{font-size:15px}.mkt .idx b{font-size:14px}
+  .mkt .mrow>span.src{margin-left:0}
+}
+.note{background:var(--warn-bg);color:var(--warn);border-radius:12px;padding:10px 16px;margin-bottom:20px;font-size:12px}
+.inputs{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px;align-items:start}
+.res2{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:20px;align-items:start;margin:20px 0}
+@media (max-width:1180px){.inputs,.res2{grid-template-columns:minmax(0,1fr)}}      /* 不写 minmax(0,…) 的话，卡片会被里面的表格撑得比屏幕宽 */
+.inputs>.card,.res2>*{min-width:0}
+.sec{font-size:18px;font-weight:650;margin:32px 0 14px}
+.riskstrip{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;border-radius:14px;padding:12px 20px;margin:-6px 0 20px;font-size:14px}
+.riskstrip[hidden]{display:none}      /* 上面写了 display:flex，会盖过 hidden 属性，不加这行"隐藏"就不生效 */
+.riskstrip b{font-weight:700}
+.riskstrip a{margin-left:auto;color:inherit;font-weight:600}
+.riskstrip.red{background:var(--bad-bg);color:var(--bad);border:1px solid var(--bad)}
+.riskstrip.warn{background:var(--warn-bg);color:var(--warn);border:1px solid var(--warn)}
+.rsum{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.risks{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:12px}
+@media (max-width:480px){.risks{grid-template-columns:1fr}}
+.risks li{padding:14px 16px;border-radius:12px;border:1px solid var(--line);background:var(--bg)}
+.risks li b{display:block;font-weight:650;margin-bottom:4px}
+.risks li p{margin:0;color:var(--ink)}
+.risks li.red{background:var(--bad-bg);border-color:var(--bad)}.risks li.red b{color:var(--bad)}
+.risks li.warn{background:var(--warn-bg);border-color:var(--warn)}.risks li.warn b{color:var(--warn)}
+.risks li.info b{color:var(--ink2)}
+.step{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--accent);color:var(--surface);font-size:12px;font-weight:700;margin-right:10px;vertical-align:2px}
+.fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:22px;box-shadow:var(--shadow)}
+.card h2{font-size:18px;margin:0 0 16px;font-weight:650}
+.card h2 small{font-weight:400;font-size:12px;color:var(--ink2);margin-left:8px}
+.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--ink2)}
+label.chk{flex-direction:row;align-items:flex-start;gap:8px;color:var(--ink);font-size:14px;margin-top:12px}
+label.chk input{margin-top:4px}
+textarea{width:100%;font:inherit;font-size:14px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;resize:vertical}
+textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-bg)}
+input[type=number],input[type=text],select{
+  width:100%;font:inherit;font-size:14px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0;transition:border-color .15s,box-shadow .15s}
+input:hover,select:hover,textarea:hover{border-color:var(--ink2)}
+input:focus,select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-bg)}
+.hint{font-size:12px;color:var(--ink2);margin-top:8px}
+.btn{font:inherit;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:10px;padding:9px 14px;cursor:pointer;transition:border-color .15s,background .15s}
+.btn:hover{border-color:var(--accent);background:var(--accent-bg)}
+.btn:disabled{opacity:.55;cursor:default}
+.btn.x{padding:4px 9px;color:var(--ink2)}
+.btns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:14px}
+@media (min-width:1900px){.btns{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.verdict{border-radius:16px;padding:22px 26px;display:grid;grid-template-columns:auto 1fr;column-gap:36px;row-gap:6px;align-items:center}
+.verdict.go{background:var(--ok-bg);color:var(--ok)}
+.verdict.part{background:var(--warn-bg);color:var(--warn)}
+.verdict.stop{background:var(--bad-bg);color:var(--bad)}
+.verdict .big{grid-column:1;grid-row:1/span 3;font-size:26px;font-weight:700;line-height:1.25;margin:0}
+.verdict p{grid-column:2;margin:0;color:var(--ink)}
+.verdict ul{grid-column:2;margin:4px 0 0;padding-left:20px;color:var(--ink);columns:2;column-gap:32px}
+@media (max-width:760px){.verdict{grid-template-columns:1fr}.verdict .big,.verdict p,.verdict ul{grid-column:1;grid-row:auto}.verdict ul{columns:1}}
+.plan,.now{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px}
+.plan{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.plan li,.now li{padding:14px 16px;border-radius:12px;background:var(--bg)}
+.plan li b,.now li b{font-weight:650}
+.plan .k{display:block;font-size:12px;color:var(--ink2);margin-bottom:2px}
+.now li.alert{background:var(--bad-bg);color:var(--bad)}
+.now li.alert b{color:var(--bad)}
+.now li.good{background:var(--ok-bg)}
+.muted{color:var(--ink2);font-size:12px}
+.empty{color:var(--ink2)}
+table{width:100%;border-collapse:collapse}
+th{font-size:12px;color:var(--ink2);font-weight:500;text-align:left;padding:0 4px 6px}
+td{padding:3px 4px;vertical-align:middle}
+td.t{white-space:nowrap}
+td.pl,th.pl{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+td.pl small,tfoot small{display:block;font-size:11px;color:var(--ink2);font-weight:400}
+td.pl small{white-space:nowrap}td.pl small.up{color:var(--up);font-weight:600}td.pl small.down{color:var(--down);font-weight:600}
+b.up{color:var(--up)}b.down{color:var(--down)}
+tfoot td{border-top:1px solid var(--line);padding-top:8px;font-weight:600}
+#trades input{min-width:68px}
+@media (max-width:520px){#trades .tc{display:none}#trades td.t{white-space:normal;min-width:2.8em}th:first-child{white-space:nowrap}#trades input{padding:8px 6px}}
+details{margin-top:2px}
+details summary{cursor:pointer;font-weight:600;color:var(--ink)}
+details[open] summary{margin-bottom:12px}
+.checks{list-style:none;margin:0 0 14px;padding:0;display:flex;flex-direction:column;gap:6px}
+.checks li{display:grid;grid-template-columns:20px 1fr;gap:6px;padding:7px 9px;border-radius:8px}
+.checks li.ok{background:var(--ok-bg)}.checks li.warn{background:var(--warn-bg)}.checks li.bad{background:var(--bad-bg)}
+.checks .ic{font-weight:700;text-align:center}
+.checks li.ok .ic{color:var(--ok)}.checks li.warn .ic{color:var(--warn)}.checks li.bad .ic{color:var(--bad)}
+.checks span{color:var(--ink2)}
+.layer{margin-bottom:12px}
+.lh{display:flex;justify-content:space-between;gap:8px;margin-bottom:4px}
+.track{position:relative;height:10px;border-radius:5px;background:var(--bg);border:1px solid var(--line)}
+.band{position:absolute;top:0;bottom:0;background:var(--band);border-radius:4px}
+.dot{position:absolute;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:var(--accent);border:2px solid var(--surface)}
+.pill{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px;font-weight:600;white-space:nowrap}
+.pill.ok{background:var(--ok-bg);color:var(--ok)}.pill.warn{background:var(--warn-bg);color:var(--warn)}.pill.bad{background:var(--bad-bg);color:var(--bad)}
+.foot{color:var(--ink2);font-size:12px;margin-top:20px}
+.rok{font-size:12px;color:var(--ink2)}
+.qprice{font-size:26px;font-weight:700;line-height:1.3;font-variant-numeric:tabular-nums}
+.qprice.up,.qs b.up{color:var(--up)}
+.qprice.down,.qs b.down{color:var(--down)}
+.qstats{display:flex;gap:6px 28px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.qg{display:flex;flex-direction:column;gap:2px}
+.qopen{font-size:18px;font-weight:650;line-height:1.7;font-variant-numeric:tabular-nums}
+.qs{display:flex;flex-direction:column;gap:2px}
+.qs .k{font-size:12px;color:var(--ink2)}
+.qs b{font-size:18px;font-weight:650;line-height:1.7}
+/* 行情卡片：第一行 选股票 + 刷新；第二行 左边大号现价和涨跌，右边一排等宽的指标格；最后一行小字 */
+.hero{display:block;margin-bottom:20px}
+.hero-top{display:flex;align-items:flex-end;gap:10px 24px;flex-wrap:wrap}
+.hero-sym{flex:1 1 280px;max-width:440px;min-width:0}
+.hero-act{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;margin-left:auto}
+label.autochk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color:var(--ink);cursor:pointer}
+.autoinfo{font-size:12px;color:var(--ink2)}
+.hero #symInfo{margin-top:6px}
+.hero-quote{display:flex;align-items:center;gap:16px 36px;flex-wrap:wrap;min-width:0;margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+.qmain{flex:0 0 auto;min-width:190px}
+.qmain .qprice{font-size:38px;line-height:1.15;letter-spacing:-.01em}
+.qchg{font-size:15px;font-weight:650;font-variant-numeric:tabular-nums;min-height:1.6em}
+.qchg.up{color:var(--up)}.qchg.down{color:var(--down)}.qchg small{font-size:12px;font-weight:400;color:var(--ink2);margin-left:6px}
+.qgrid{flex:1 1 420px;min-width:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(124px,1fr));gap:14px 0;font-variant-numeric:tabular-nums}
+.qgrid .qs{padding:2px 18px;border-left:1px solid var(--line);min-width:0}
+#qStats{display:contents}
+.qgrid .qs .k,.qgrid .qs b{white-space:nowrap}.qgrid .qs b small{font-size:12px;font-weight:500;margin-left:6px}
+.hero-info{margin:14px 0 0}
+@media (max-width:560px){.hero-act{margin-left:0}.qmain .qprice{font-size:32px}.qgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.qgrid .qs{padding:2px 12px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="head">
+    <div>
+      <div class="titlebar">
+        <h1>做T助手</h1>
+        <ul class="mottos" aria-label="给自己的交易纪律">
+          <li class="m1">到了止损价就执行，不讨价还价</li>
+          <li class="m2">日预算用完就停，明天市场还在</li>
+          <li class="m3">收盘持股回到开盘数，今天的事今天了</li>
+          <li class="m4">不追高，不上头，遵守纪律</li>
+        </ul>
+      </div>
+      <p class="sub">开盘前填 6 项（开盘价、实时价自动取），看今天的做法；盘中记每一笔，看离止损还有多远。</p>
+    </div>
+    <span id="who" class="hint" style="margin:0"></span>
+  </header>
+  <div class="note"><b>这是规则对照，不是投资建议。</b>规则来自你贴的那篇文章；页面看不到行情，只判断"前置条件够不够"和"有没有触到你自己定的止损"。<span id="storeNote">数据只存在这台电脑的浏览器里。</span></div>
+
+  <!-- 大盘成交额：一行，取不到就不显示 -->
+  <div class="mkt" id="mkt" hidden></div>
+
+  <!-- 股票 + 行情 -->
+  <section class="card hero" id="symBar">
+    <div class="hero-top">
+      <div class="hero-sym"><label class="symlab">股票<select id="symSel"></select></label></div>
+      <div class="hero-act">
+        <div class="autoinfo" id="autoInfo" role="status"></div>
+        <label class="autochk"><input type="checkbox" id="autoQ" checked><span>自动刷新</span></label>
+        <button class="btn" id="quoteBtn" type="button">刷新行情</button>
+      </div>
+    </div>
+    <div class="hint" id="symInfo"></div>
+    <div class="hero-quote">
+      <div class="qmain">
+        <div class="rok" id="liveLabel">实时价（自动取，不能改）</div>
+        <div class="qprice" id="liveShow">—</div>
+        <div class="qchg" id="qChg"></div>
+      </div>
+      <div class="qgrid">
+        <span class="qs"><span class="k">今日开盘价</span><b id="openShow">—</b></span>
+        <span id="qStats"></span>
+      </div>
+    </div>
+    <div class="hint hero-info" id="quoteInfo" role="status"></div>
+  </section>
+  <div id="riskStrip" class="riskstrip" role="alert" hidden></div>
+
+  <!-- 要填的：开盘前 + 盘中 -->
+  <section class="inputs">
+    <div class="card">
+      <h2><span class="step">1</span>开盘前：填这 6 项</h2>
+      <div class="fields">
+        <label>持股数（开盘时，股）<input type="number" id="shares" min="0" step="100"></label>
+        <label>可用现金（元）<input type="number" id="cash" min="0" step="1000"></label>
+        <label>其他持仓市值（元，没有填 0）<input type="number" id="other" min="0" step="1000"></label>
+        <label>止损距离（%）<input type="number" id="stop" min="0" step="0.1" placeholder="自己定"></label>
+        <label>当日最大亏损（占总资金 %）<input type="number" id="budget" min="0" step="0.1" placeholder="自己定"></label>
+        <label>每天最多做几笔 T<input type="number" id="maxN" min="0" step="1" placeholder="自己定"></label>
+      </div>
+      <label class="chk"><input type="checkbox" id="verified"><span>我已在行情软件查过：这只股票近 20 日<b>日均成交额 ≥ 5 亿、日均振幅 ≥ 3%</b>（文章的选股标准）</span></label>
+      <div class="hint">做T 的这只股票要先有底仓。止损距离：买入后跌多少、或卖出后涨多少就认错，正T 反T 共用。持股数请填开盘时的数量，盘中别改，交易记在右边。</div>
+      <details style="margin-top:14px">
+        <summary>高级设置（一般不用动）</summary>
+        <div class="fields">
+          <label>备用金（元，不动用）<input type="number" id="reserve" min="0" step="1000"></label>
+          <label>机动资金拆成几份
+            <select id="batches"><option>1</option><option>2</option><option>3</option><option>4</option></select>
+          </label>
+          <label>单笔 T 单不超过底仓的
+            <select id="ratio"><option value="4">1/4</option><option value="3">1/3</option></select>
+          </label>
+          <label>市场环境
+            <select id="env"><option value="range">震荡市</option><option value="up">单边上涨</option><option value="down">单边下跌</option></select>
+          </label>
+          <label>正T 止损距离（%，留空 = 同上）<input type="number" id="stopF" min="0" step="0.1"></label>
+          <label>反T 止损距离（%，留空 = 同上）<input type="number" id="stopR" min="0" step="0.1"></label>
+          <label>手续费（元，每笔成交）<input type="number" id="fee" min="0" step="0.5"></label>
+          <label>印花税（万分之几，只在卖出时收）<input type="number" id="tax" min="0" step="0.1"></label>
+        </div>
+      </details>
+    </div>
+
+    <div class="card">
+      <h2><span class="step">2</span>盘中：记每一笔<small id="dayLab"></small></h2>
+      <div class="btns">
+        <button class="btn" type="button" data-add="fo">+ 正T 买入</button>
+        <button class="btn" type="button" data-add="fc">+ 正T 卖出（平仓）</button>
+        <button class="btn" type="button" data-add="ro">+ 反T 卖出</button>
+        <button class="btn" type="button" data-add="rc">+ 反T 买回（平仓）</button>
+      </div>
+      <table><thead id="tHead"></thead><tbody id="trades"></tbody><tfoot id="tFoot"></tfoot></table>
+      <div class="hint">点按钮会自动带上实时价和计划股数，成交价不同就改一下。平仓按先开先平配对；盈亏 = 价格差 − 费用，红色是赚、绿色是亏。费用按高级设置里填的算：每笔成交收一次手续费，卖出再收印花税；没平的单子把「现在平掉要花的费用」也先扣上。「用了多少元」= 这笔 T 开仓时的成交价 × 股数，百分比 = 盈亏 ÷ 这笔资金。</div>
+      <label style="margin-top:14px">今日复盘笔记（选填）<textarea id="note" rows="3" maxlength="20000" placeholder="今天哪笔做得对、哪笔违规、为什么"></textarea></label>
+      <div class="hint" id="syncLab"></div>
+    </div>
+  </section>
+
+  <!-- 结果：结论、今天的做法、现在的情况 -->
+  <h2 class="sec"><span class="step">3</span>结论与今天的做法</h2>
+  <div id="outVerdict"></div>
+  <div class="card" id="riskCard" style="margin-top:20px"><h2>风险提示<small>只按你设的规则 + 今天的操作 + 当前价来算，不预测行情</small></h2><div id="outRisk"></div></div>
+  <section class="res2">
+    <div class="card" id="planCard"><h2>今天的做法</h2><div id="outPlan"></div></div>
+    <div class="card"><h2>现在的情况</h2><ul class="now" id="outNow"></ul></div>
+  </section>
+  <div class="card">
+    <details>
+      <summary>详细检查（想知道每条规则怎么判的再看）</summary>
+      <ul class="checks" id="outChecks"></ul>
+      <div id="outLayers"></div>
+      <div class="hint">阴影是文章给的资金分层区间：底仓 40%~50%、机动资金 30%~40%、备用金 10%~20%。跑出区间只提示，不拦截。</div>
+    </details>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <details>
+      <summary>规则说明（来自文章）</summary>
+      <ul class="hint" style="font-size:14px">
+        <li><b>不操作</b>：没设止损、日预算或笔数上限；没有底仓；没确认成交额和振幅；备用金超过现金或机动资金没拆份；按上限算出的 T 单买不到 100 股。</li>
+        <li><b>T+1 下怎么止损</b>：当天买的当天不能卖，但平仓用的是开盘前就有的老股，所以当天可以止损。正T 到止损价就用限价单卖出等量老股；反T 到接回价就无条件买回，记为失败。</li>
+        <li><b>日预算</b>是一天所有 T 单的亏损总额，不是每笔的额度：做 N 笔，每笔平均 1/N。</li>
+        <li><b>T 单大小</b>取这几个里最小的：每笔预算 ÷ 止损距离、底仓 × 1/4（或 1/3）、持有的股票市值、机动资金单份。</li>
+        <li><b>收盘</b>持股数必须等于开盘持股数；正T 遇跌停卖不出、反T 遇涨停买不回，是客观执行失败，复盘照样记违规。</li>
+        <li><b>市场环境</b>：震荡市最适合；单边上涨少做反T；单边下跌停做正T，只做反T 或止损。</li>
+      </ul>
+    </details>
+  </div>
+  <p class="foot">"可操作"只表示条件够，不代表盘中买卖点好，也不代表会赚钱；日内做T 对大多数个人投资者长期是亏损的。亏损按价格差算，不含任何费用。</p>
+</div>
+
+<script src="indicators.js"></script>
+<script src="risk.js"></script>
+<script src="refresh.js"></script>
+<script>
+(function(){
+  var API0=(location.protocol==='http:'||location.protocol==='https:')?'api/':null;
+  function start(user){
+  /* 浏览器本地缓存按"登录账号 + 股票代码"分开：两个人共用一个浏览器、同一个人切换股票，都不会串数据 */
+  var KEYBASE='t0-helper-v4'+(user?':'+user:'');
+  var LSget=function(k){try{return localStorage.getItem(k)}catch(e){return null}};
+  var LSset=function(k,v){try{localStorage.setItem(k,v)}catch(e){}};
+  var DEF={shares:4000,openP:0,liveP:0,closeP:0,code:'',note:'',dirty:false,cash:100000,other:0,stop:0,stopF:0,stopR:0,budget:0,maxN:0,
+    reserve:20000,batches:2,ratio:4,env:'range',fee:5,tax:5,verified:false,trades:[],day:'',onServer:false};   /* onServer：这一天在服务器上已经有记录（载入或保存成功后为 true），用来在交易被删光时也能把删除同步上去 */
+  function loadState(code){
+    var o=null;try{o=JSON.parse(LSget(KEYBASE+':s:'+code)||'null')}catch(e){}
+    var st=Object.assign({},DEF,o||{});st.code=code;
+    if(!st.taxV){if(parseFloat(st.tax)===8)st.tax=5;st.taxV=1}        /* 印花税默认值上线时写成过万 8，这里把浏览器里存下的那个旧默认值改成万 5，只改一次；之后自己填 8 不会再被改 */if(!Array.isArray(st.trades))st.trades=[];return st;
+  }
+  var curCode=LSget(KEYBASE+':sel')||'';
+  var KEY=KEYBASE+':s:'+curCode;
+  var S=loadState(curCode);
+  var quoteStatus='idle',quoteErr='',lastQuote=null;     // 行情状态：idle / loading / ok / error / unsupported
+  /* 通过 http(s) 打开（部署在服务器上）时自动同步到后端；双击本地文件（file://）时只用浏览器本地存储 */
+  var API=(location.protocol==='http:'||location.protocol==='https:')?'api/':null;
+  function lsSave(){if(S.code)LSset(KEY,JSON.stringify(S))}
+  function save(){if(API&&(hasContent()||S.onServer))S.dirty=true;lsSave();scheduleSync()}
+  var $=function(id){return document.getElementById(id)};
+  var fmt=function(n){return Math.round(n).toLocaleString('zh-CN')};
+  var pct=function(n){return (n*100).toFixed(1)+'%'};
+  var pct2=function(n){return (n*100).toFixed(2)+'%'};
+  var num=function(v){v=parseFloat(v);return isFinite(v)?v:0};
+  var pf=function(v){return v.toFixed(3).replace(/0$/,'')};
+  var sg=function(v){return (v>0?'+':v<0?'−':'')+fmt(Math.abs(v))};
+  var pl=function(v){return '<b class="'+(v>0?'up':v<0?'down':'')+'">'+sg(v)+'</b>'};   /* 带颜色的盈亏：赚红亏绿 */
+  var esc=function(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
+  var todayStr=function(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+  var BANDS={base:[.4,.5],flt:[.3,.4],rsv:[.1,.2]};
+  var TNAME={fo:'正T 买入',fc:'正T 卖出（平仓）',ro:'反T 卖出',rc:'反T 买回（平仓）'};
+
+  function status(p,b){return p<b[0]?'low':p>b[1]?'high':'in'}
+  function layerHtml(name,amt,p,b,total){
+    var st=status(p,b),max=0.7,pos=Math.max(0,Math.min(1,p/max))*100;
+    var pill=st==='in'?'<span class="pill ok">在区间内</span>':'<span class="pill warn">'+(st==='low'?'低于区间':'高于区间')+'</span>';
+    return '<div class="layer"><div class="lh"><span><b>'+name+'</b> '+fmt(amt)+' 元 · '+pct(p)+'</span>'+pill+'</div>'+
+      '<div class="track"><div class="band" style="left:'+(b[0]/max*100)+'%;width:'+((b[1]-b[0])/max*100)+'%"></div><div class="dot" style="left:'+pos+'%"></div></div></div>';
+  }
+
+  function render(){
+    var openP=num(S.openP),liveP=num(S.liveP),P=openP>0?openP:liveP;   /* 计划和估值按开盘价，没填就用实时价 */
+    var sh=num(S.shares),stockVal=sh*P,base=stockVal+num(S.other),cash=num(S.cash),total=cash+base;
+    var reserve=num(S.reserve),n=Math.max(1,parseInt(S.batches)||1),flt=cash-reserve,per=flt>0?flt/n:0;
+    var down=S.env==='down';
+    var fx=(num(S.stopF)||num(S.stop))/100,rx=(num(S.stopR)||num(S.stop))/100;
+    var budget=total*num(S.budget)/100,maxN=Math.max(0,parseInt(S.maxN)||0),perB=maxN>0?budget/maxN:budget;
+    var capPos=base/(parseInt(S.ratio)||4);
+    var sz=function(dist,withCash){
+      var caps=[['每笔预算',dist>0?perB/dist:Infinity],['底仓上限',capPos],['持有的股票',stockVal]];
+      if(withCash)caps.push(['机动资金单份',per]);
+      return caps.reduce(function(a,c){return c[1]<a[1]?c:a},['',Infinity]);
+    };
+    var toLot=function(s){return P>0&&isFinite(s)?Math.floor(s/P/100)*100:0};
+    var cF=sz(fx,true),cR=sz(rx,false),lotF=toLot(cF[1]),lotR=toLot(cR[1]),lot=down?lotR:lotF;
+
+    /* ---- 条件检查：bad 是硬性条件 ---- */
+    var C=[],add=function(l,t,x){C.push({l:l,t:t,x:x||''})};
+    if(!S.code)add('bad','先在页面顶部选一只股票（没有的话，到「股票管理」添加）');
+    if(P<=0)add('bad',quoteStatus==='unsupported'?'这只股票的代码不是 6 位 A 股/ETF 代码，暂不支持自动取价，没法给出判断'
+      :quoteStatus==='loading'?'正在获取行情…'
+      :quoteStatus==='error'?'没取到行情（'+quoteErr+'），点「刷新行情」重试'
+      :'还没有行情价格，点「刷新行情」获取（开盘价和实时价只能从行情取，不能手填）');
+    if(sh<=0)add('bad','还没有底仓','做T 要先有这只股票，才能卖出老股止损。');
+    if((!down&&fx<=0)||rx<=0)add('bad','还没设止损距离');
+    if(budget<=0)add('bad','还没设当日最大亏损');
+    if(maxN<=0)add('bad','还没设每天最多做几笔');
+    if(!S.verified)add('bad','还没确认这只股票的成交额和振幅','在行情软件查：近 20 日日均成交额 ≥ 5 亿、日均振幅 ≥ 3%，查完在左边打勾。');
+    if(!down){
+      if(flt<=0)add('bad','备用金不比现金少','没有机动资金可用（高级设置里可以调）。');
+      else if(n===1)add('bad','机动资金要拆成 2 份以上','文章强调不要一次性全打进去（高级设置里可以调）。');
+    }
+    var ready=P>0&&sh>0&&budget>0&&maxN>0&&rx>0&&(down||fx>0);
+    if(ready&&lot<=0)add('bad','按上限算，一次连 100 股都买不了','T 单金额被"'+(down?cR[0]:cF[0])+'"限制在 '+fmt(down?cR[1]:cF[1])+' 元。');
+    if(S.verified)add('ok','成交额和振幅已确认达标');
+    if(total>0){
+      [['底仓占总资金',base/total,BANDS.base],['机动资金占比',Math.max(flt,0)/total,BANDS.flt],['备用金占比',reserve/total,BANDS.rsv]].forEach(function(e){
+        var st=status(e[1],e[2]);
+        add(st==='in'?'ok':'warn',e[0]+' '+pct(e[1])+(st==='in'?'，在文章区间内':st==='low'?'，低于文章区间':'，高于文章区间'),'文章区间 '+Math.round(e[2][0]*100)+'%~'+Math.round(e[2][1]*100)+'%，只提示，不拦截。');
+      });
+    }
+
+    /* ---- 今日交易：先开先平配对 ---- */
+    var PR=window.T0Risk.pair(S.trades,sh,liveP,{fee:num(S.fee),tax:num(S.tax)}),legs=PR.legs,realized=PR.realized,unmatched=PR.unmatched,cur=PR.cur,unreal=PR.unreal;
+    var pnl=realized+unreal,used=Math.max(0,-pnl),nOpened=legs.length;
+    var stopToday=budget>0&&used>=budget,capN=maxN>0&&nOpened>=maxN,gapSh=cur-sh;
+
+    /* ---- 结论 ---- */
+    var bads=C.filter(function(c){return c.l==='bad'});
+    var cls,big,line,list='';
+    if(bads.length){
+      cls='stop';big='先不操作';line='还差这几项，补齐后再看：';
+      list='<ul>'+bads.map(function(c){return '<li>'+esc(c.t)+'</li>'}).join('')+'</ul>';
+    }else if(stopToday||capN){
+      cls='stop';big='今天不再开新 T 单';
+      line=(stopToday?'今天 T 单已亏 '+fmt(used)+' 元，用完了 '+fmt(budget)+' 元的日预算。':'')+(capN?'今天已开 '+nOpened+' 笔，到了 '+maxN+' 笔的上限。':'')+'已经开出去的单子照常按止损处理，收盘前把持股数恢复到开盘时的数量。';
+    }else if(down){cls='part';big='只做反T，不做正T';line='条件够了，但单边下跌时文章建议停做正T，只做反T 降成本，或直接止损。'}
+    else if(S.env==='up'){cls='part';big='可以做，少做反T';line='条件够了。单边上涨时文章建议少做反T（容易卖飞），可在回踩时轻仓做正T。'}
+    else{cls='go';big='可以做';line='条件够了，震荡市是文章认为最适合做T 的环境，正T 反T 都行。'}
+    $('outVerdict').innerHTML='<div class="verdict '+cls+'"><div class="big">'+big+'</div><p>'+line+'</p>'+list+'</div>';
+
+    /* ---- 今天的做法（大白话） ---- */
+    var plan='';
+    if(!ready||lot<=0){
+      plan='<div class="empty">填完左边 ① 的内容，这里会告诉你每笔最多做多少、止损价是多少。</div>';
+    }else{
+      var L=down?lotR:lotF,amt=L*P;
+      plan='<ul class="plan">'+
+        '<li><span class="k">每笔最多</span><b>'+fmt(L)+' 股</b>（约 '+fmt(amt)+' 元）<span class="muted">　受限于：'+(down?cR[0]:cF[0])+'</span></li>'+
+        (down?'':'<li><span class="k">正T（先买后卖）</span>按 '+pf(P)+' 买入的话，价格跌到 <b>'+pf(P*(1-fx))+'</b> 就用限价单卖出 '+fmt(L)+' 股老股止损。最多亏 <b>'+fmt(L*P*fx)+' 元</b>。</li>')+
+        '<li><span class="k">反T（先卖后买）</span>按 '+pf(P)+' 卖出的话，价格涨到 <b>'+pf(P*(1+rx))+'</b> 就无条件买回 '+fmt(lotR)+' 股。最多亏 <b>'+fmt(lotR*P*rx)+' 元</b>。</li>'+
+        '<li><span class="k">今天的底线</span>一天最多亏 <b>'+fmt(budget)+' 元</b>，最多做 <b>'+maxN+' 笔</b>，到了就停手。收盘时持股数要回到 <b>'+fmt(sh)+' 股</b>。</li></ul>'+
+        '<div class="hint">止损价按开盘价（'+pf(P)+'）假设成交算的；你实际成交价不同，下面"现在的情况"会按实际成交价重新算。</div>';
+    }
+    $('outPlan').innerHTML=plan;
+
+    /* ---- 现在的情况（大白话） ---- */
+    var now=[];
+    if(!(S.trades||[]).length&&liveP<=0){
+      now.push('<li class="empty">还没有记录。每做一笔点一下 ② 里的按钮，这里会告诉你离止损还有多远（价格来自行情，点「刷新行情」更新）。</li>');
+    }else{
+      legs.forEach(function(l,i){
+        var stp=l.kind==='F'?(fx>0?l.p*(1-fx):0):(rx>0?l.p*(1+rx):0),nm=(l.kind==='F'?'正T':'反T')+' 第 '+(i+1)+' 笔';
+        var head=nm+'：'+pf(l.p)+(l.kind==='F'?' 买入 ':' 卖出 ')+fmt(l.q)+' 股，';
+        var done=l.rem<l.q?'已平 '+fmt(l.q-l.rem)+' 股 '+pl(l.real)+' 元；剩 '+fmt(l.rem)+' 股，':'';
+        if(l.rem<=0)now.push('<li class="good">'+head+'已平仓 ✓　盈亏 '+pl(l.real)+' 元</li>');
+        else if(stp<=0)now.push('<li>'+head+done+'还没设止损距离。</li>');
+        else if(liveP<=0)now.push('<li>'+head+done+'止损价 '+pf(stp)+'，等行情取到后对照。</li>');
+        else{
+          var hit=l.kind==='F'?liveP<=stp:liveP>=stp,fl=l.float!=null?l.float:(l.kind==='F'?(liveP-l.p)*l.rem:(l.p-liveP)*l.rem);      /* 和上面交易表、合计用同一个数：已扣费用 */
+          if(hit)now.push('<li class="alert">'+head+done+'现价 '+pf(liveP)+' <b>已到止损价 '+pf(stp)+'</b>，按规则'+(l.kind==='F'?'用限价单卖出 ':'无条件买回 ')+fmt(l.rem)+' 股。浮动 '+pl(fl)+' 元。</li>');
+          else now.push('<li>'+head+done+'现价 '+pf(liveP)+'，止损价 '+pf(stp)+'，还差 <b>'+pct2(Math.abs(liveP-stp)/liveP)+'</b>。浮动 '+pl(fl)+' 元。</li>');
+        }
+      });
+      now.push(gapSh===0?'<li class="good">持股数和开盘一样（'+fmt(cur)+' 股）✓</li>':
+        '<li class="'+(Math.abs(gapSh)>0?'alert':'')+'">现在持股 '+fmt(cur)+' 股，比开盘'+(gapSh>0?'多':'少')+' <b>'+fmt(Math.abs(gapSh))+' 股</b>，收盘前要'+(gapSh>0?'卖出等量老股':'买回')+'。</li>');
+      if(unmatched>0)now.push('<li class="alert">有 '+fmt(unmatched)+' 股的平仓找不到对应的开仓，请检查记录的类型。</li>');
+      if(legs.length||budget>0)now.push('<li>今天 T 单合计 <b>'+pl(pnl)+' 元</b>（已实现 '+pl(realized)+'，浮动 '+(liveP>0?pl(unreal):'—')+'）。'+(budget>0?'日预算 '+fmt(budget)+' 元，还能亏 <b>'+fmt(Math.max(budget-used,0))+' 元</b>；已做 '+nOpened+' / '+(maxN||'?')+' 笔。':'')+'</li>');
+    }
+    $('outNow').innerHTML=now.join('');
+
+    /* ---- 详细检查 ---- */
+    var order={bad:0,warn:1,ok:2},ic={ok:'✓',warn:'!',bad:'✕'};
+    $('outChecks').innerHTML=C.slice().sort(function(a,b){return order[a.l]-order[b.l]}).map(function(c){
+      return '<li class="'+c.l+'"><span class="ic">'+ic[c.l]+'</span><div><b>'+esc(c.t)+'</b>'+(c.x?'<br><span>'+esc(c.x)+'</span>':'')+'</div></li>'}).join('');
+    $('outLayers').innerHTML=total<=0?'':layerHtml('底仓',base,base/total,BANDS.base,total)+layerHtml('机动资金',Math.max(flt,0),Math.max(flt,0)/total,BANDS.flt,total)+layerHtml('备用金',reserve,reserve/total,BANDS.rsv,total);
+    /* ---- ② 里每一行的盈亏：平仓行 = 这次平仓实现的盈亏；开仓行 = 还没平的部分按现价的浮动盈亏 ---- */
+    var cap=function(v,b,c){return b>0?'<small class="'+(v>0?'up':v<0?'down':'')+'">'+(v>0?'+':v<0?'−':'')+(Math.abs(v)/b*100).toFixed(2)+'%</small><small>用了 '+fmt(Math.round(b))+' 元</small>'+(c>0?'<small>已扣费用 '+c.toFixed(2)+' 元</small>':''):''};
+    PR.rows.forEach(function(r,i){
+      var c=document.querySelector('#trades [data-pl="'+i+'"]');if(!c)return;
+      var h='<span class="muted">—</span>';
+      if(r&&!r.open)h=r.matched>0?pl(r.real)+cap(r.real,r.base,r.cost)+(r.left>0?'<small>'+fmt(r.left)+' 股没配上</small>':''):'<small>没有对应的开仓</small>';
+      else if(r&&r.leg.rem<=0)h='<small>已平</small>';
+      else if(r&&r.leg.float!=null)h=pl(r.leg.float)+'<small>'+(r.leg.rem<r.leg.q?'剩 '+fmt(r.leg.rem)+' 股':'')+'浮动</small>'+cap(r.leg.float,r.leg.floatBase,r.leg.floatCost);
+      c.innerHTML=h;
+    });
+    var tf=$('tFoot');
+    tf.innerHTML=legs.length?'<tr><td class="t" colspan="3">今天 T 单合计<small>已实现 '+sg(realized)+(liveP>0?'，浮动 '+sg(unreal):'')+'</small></td><td class="pl">'+pl(pnl)+cap(pnl,PR.realBase+PR.unrealBase,PR.cost)+'</td><td></td></tr>':'';
+    $('dayLab').textContent=todayStr()+'（今天）';
+    /* ---- 风险提示（逻辑在 risk.js，那里有单元测试）---- */
+    renderRisks(window.T0Risk?window.T0Risk.build({
+      legs:legs.map(function(l){return {kind:l.kind,p:l.p,q:l.q,rem:l.rem}}),liveP:liveP,fx:fx,rx:rx,
+      budget:budget,used:used,pnl:pnl,maxN:maxN,nOpened:nOpened,lotF:lotF,lotR:lotR,gap:gapSh,shares:sh,env:S.env,
+      quote:lastQuote,quoteStatus:quoteStatus,day:dayS}):[]);
+    window.__plan={lotF:lotF,lotR:lotR,down:down,budget:budget,total:total,P:P};
+  }
+
+  function renderTrades(){
+    var T=S.trades||[];
+    $('tHead').innerHTML=T.length?'<tr><th>类型</th><th>成交价</th><th>股数</th><th class="pl">盈亏（元）</th><th></th></tr>':'';
+    $('trades').innerHTML=T.length?T.map(function(x,i){
+      return '<tr><td class="t">'+TNAME[x.type].replace('（平仓）','<span class="tc">（平仓）</span>')+'</td>'+
+        '<td><input type="number" data-ti="'+i+'" data-k="price" value="'+(x.price||'')+'" min="0" step="0.001"></td>'+
+        '<td><input type="number" data-ti="'+i+'" data-k="shares" value="'+(x.shares||'')+'" min="0" step="100"></td>'+
+        '<td class="pl" data-pl="'+i+'"></td>'+
+        '<td><button type="button" class="btn x" data-tdel="'+i+'" aria-label="删除这一笔" title="删除这一笔（会再确认一次）">×</button></td></tr>';
+    }).join(''):'<tr><td class="muted">还没有记录</td></tr>';
+  }
+
+  var NUMS=['shares','cash','other','stop','budget','maxN','reserve','stopF','stopR','fee','tax'];
+  var BLANK0=['stop','budget','maxN','stopF','stopR'];   /* 0 显示成空，提示"还没填" */
+  function loadInputs(){
+    NUMS.forEach(function(k){var v=S[k];$(k).value=(v===0&&BLANK0.indexOf(k)>=0)?'':v});
+    $('batches').value=S.batches;$('ratio').value=S.ratio;$('env').value=S.env;$('verified').checked=!!S.verified;
+    $('note').value=S.note||'';
+    renderQuote();
+  }
+  NUMS.forEach(function(k){
+    $(k).addEventListener('input',function(){
+      S[k]=num(this.value);
+      save();render();
+    });
+  });
+  $('note').addEventListener('input',function(){S.note=this.value;if(!S.day)S.day=todayStr();save()});
+  ['batches','ratio'].forEach(function(k){$(k).addEventListener('change',function(){S[k]=parseInt(this.value);save();render()})});
+  $('env').addEventListener('change',function(){S.env=this.value;save();render()});
+  $('verified').addEventListener('change',function(){S.verified=this.checked;save();render()});
+
+  document.querySelectorAll('[data-add]').forEach(function(b){
+    b.addEventListener('click',function(){
+      var ty=b.getAttribute('data-add'),pl=window.__plan||{};
+      var q=(ty==='fo'||ty==='fc')?pl.lotF:pl.lotR;
+      S.trades=S.trades||[];S.trades.push({type:ty,price:num(S.liveP)||'',shares:q||'',at:new Date().toISOString()});
+      if(!S.day)S.day=todayStr();
+      save();renderTrades();render();
+    });
+  });
+  $('trades').addEventListener('input',function(e){
+    var el=e.target,i=el.getAttribute('data-ti'),k=el.getAttribute('data-k');if(i==null)return;
+    S.trades[+i][k]=num(el.value);save();render();
+  });
+  $('trades').addEventListener('click',function(e){
+    var b=e.target.closest('[data-tdel]');if(!b)return;
+    var i=+b.getAttribute('data-tdel'),x=S.trades[i];if(!x)return;
+    /* 删之前再问一次（删了会同步到服务器，找不回来）。价格和股数都还没填的空行直接删，不用问 */
+    if(num(x.price)>0||num(x.shares)>0){
+      var what=TNAME[x.type]+'　'+(num(x.price)>0?pf(num(x.price)):'价格未填')+' × '+(num(x.shares)>0?fmt(num(x.shares))+' 股':'股数未填');
+      var more=(x.type==='fo'||x.type==='ro')?'\n\n这是一笔开仓：删掉后，后面的平仓会按先开先平重新配对，盈亏会跟着变。':'';
+      var yes;try{yes=confirm('确定删除这一笔吗？\n\n'+what+more+'\n\n删除后无法恢复。')}catch(err){yes=false}     /* 确认框不可用时默认不删 */
+      if(!yes)return;
+    }
+    S.trades.splice(i,1);save();renderTrades();render();
+  });
+  /* ---------- 同步到后端 ---------- */
+  var syncTimer=null,syncBusy=false,syncAgain=false;
+  function dayKey(){return S.day||todayStr()}
+  /* 本页默认就是"今天"。缓存里的当天数据如果属于以前某一天（隔天打开，或页面开着跨过了零点）：
+     先把它存到它自己的日期（并在本机留一份备份，防止当时没网），再把当天数据清成今天的空白；持股数、止损、预算等设置保留。 */
+  function rollover(){
+    var t=todayStr();
+    if(!S.code||!S.day||S.day===t)return false;
+    if(hasContent()&&S.dirty){
+      LSset(KEYBASE+':backup:'+S.code+':'+S.day,JSON.stringify(S));
+      if(API)doSync();                                   // doSync 在调用时就拍好快照，用的是旧日期
+    }
+    clearTimeout(syncTimer);
+    S.trades=[];S.openP=0;S.liveP=0;S.closeP=0;S.note='';S.day='';S.dirty=false;S.onServer=false;lsSave();
+    lastQuote=null;quoteStatus='idle';
+    return true;
+  }
+  function refreshForNewDay(){
+    if(!rollover())return;
+    loadInputs();renderTrades();render();
+    if(API)pullDay().then(function(){return fetchQuote()});
+  }
+  setInterval(refreshForNewDay,60000);
+  document.addEventListener('visibilitychange',function(){if(!document.hidden)refreshForNewDay()});
+  /* 开盘价、实时价、收盘价都来自行情，不算"有内容"：只是点开一只股票看看，不该在库里建出一条空记录 */
+  function hasContent(){return !!S.code&&((S.trades||[]).length>0||(S.note||'').trim()!=='')}
+  function setSync(t,cls){var el=$('syncLab');if(!el)return;el.textContent=t;el.style.color=cls==='bad'?'var(--bad)':cls==='ok'?'var(--ok)':''}
+  function r3(v){return Math.round(num(v)*1000)/1000}
+  function payload(){
+    var pl=window.__plan||{};
+    return {
+      code:S.code,open_price:num(S.openP)>0?r3(S.openP):null,close_price:num(S.closeP)>0?r3(S.closeP):null,
+      open_shares:Math.round(num(S.shares)),review_note:S.note||'',
+      trades:(S.trades||[]).filter(function(x){return num(x.price)>0&&num(x.shares)>0}).map(function(x){
+        return {kind:x.type,price:r3(x.price),shares:Math.round(num(x.shares)),traded_at:x.at||null,note:x.note||''}}),
+      settings:{cash:num(S.cash),other:num(S.other),reserve:num(S.reserve),batches:S.batches,ratio:S.ratio,env:S.env,
+        fee:num(S.fee),tax:num(S.tax),stop:num(S.stop),stop_f:num(S.stopF),stop_r:num(S.stopR),budget_pct:num(S.budget),budget_amt:Math.round(pl.budget||0),
+        max_n:parseInt(S.maxN)||0,total:Math.round(pl.total||0),verified:!!S.verified,
+        plan_lot_f:pl.lotF||0,plan_lot_r:pl.lotR||0,ref_price:pl.P||0}
+    };
+  }
+  function scheduleSync(){
+    if(!API||(!hasContent()&&!S.onServer))return;      // 页面空着、服务器上也没有：不建空记录；服务器上有而页面删空了：要同步（删除）
+    clearTimeout(syncTimer);setSync('保存中…');syncTimer=setTimeout(function(){doSync()},700);
+  }
+  function doSync(keep){
+    if(!API||(!hasContent()&&!S.onServer))return Promise.resolve();
+    if(syncBusy){syncAgain=true;return Promise.resolve()}
+    if(!hasContent())return doClearDay();             // 交易和笔记都删光了：把服务器上这一天的记录一起删掉，否则刷新又会读回来
+    syncBusy=true;
+    var st=S,key=KEY,dk=dayKey(),body=JSON.stringify(payload());      // 先拍快照：中途切换股票也不会写串
+    return fetch(API+'days/'+dk,{method:'PUT',credentials:'same-origin',keepalive:!!keep,
+        headers:{'Content-Type':'application/json'},body:body})
+      .then(function(r){
+        if(r.status===401)throw new Error('auth');
+        if(r.status===422)throw new Error('invalid');
+        if(!r.ok)throw new Error('http '+r.status);
+        return r.json();
+      })
+      .then(function(){
+        st.dirty=false;st.onServer=true;LSset(key,JSON.stringify(st));
+        if(st===S)setSync('已同步到服务器 ✓ '+new Date().toLocaleTimeString('zh-CN',{hour12:false}),'ok');
+        var sx=stockOf(st.code);if(sx&&!sx.days)loadStocks();                          // 这只股票第一次保存后，刷新"X 天有记录"
+      })
+      .catch(function(e){
+        if(st!==S)return;
+        if(e.message==='invalid'){setSync('有一项数据格式不对（例如价格超过 3 位小数），没能保存到服务器；已存在本机。','bad');return}
+        setSync(e.message==='auth'?'需要登录：刷新页面并输入账号密码。数据已先存在本机。':'没连上服务器，数据已先存在本机，15 秒后自动重试。','bad');
+        clearTimeout(syncTimer);syncTimer=setTimeout(function(){doSync()},15000);
+      })
+      .then(function(){syncBusy=false;if(syncAgain){syncAgain=false;scheduleSync()}});
+  }
+  function doClearDay(){
+    syncBusy=true;
+    var st=S,key=KEY,dk=dayKey();
+    return fetch(API+'days/'+dk+'?code='+encodeURIComponent(st.code),{method:'DELETE',credentials:'same-origin'})
+      .then(function(r){
+        if(r.status===401)throw new Error('auth');
+        if(!r.ok&&r.status!==404)throw new Error('http '+r.status);     // 404 = 服务器上本来就没有，也算删好了
+        st.dirty=false;st.onServer=false;LSset(key,JSON.stringify(st));
+        if(st===S)setSync('已同步到服务器 ✓ 这一天的记录已清空 '+new Date().toLocaleTimeString('zh-CN',{hour12:false}),'ok');
+        loadStocks();                                                   // 刷新"X 天有记录"
+      })
+      .catch(function(e){
+        if(st!==S)return;
+        setSync(e.message==='auth'?'需要登录：刷新页面并输入账号密码。删除还没同步到服务器。':'没连上服务器，删除还没同步，15 秒后自动重试。','bad');
+        clearTimeout(syncTimer);syncTimer=setTimeout(function(){doSync()},15000);
+      })
+      .then(function(){syncBusy=false;if(syncAgain){syncAgain=false;scheduleSync()}});
+  }
+  function applyDay(d){
+    var s=d.settings||{};
+    S.day=d.day;S.openP=d.open_price||0;S.closeP=d.close_price||0;S.shares=d.open_shares;S.note=d.review_note||'';
+    S.trades=(d.trades||[]).map(function(t){return {type:t.kind,price:t.price,shares:t.shares,at:t.traded_at,note:t.note}});
+    var map={cash:'cash',other:'other',reserve:'reserve',batches:'batches',ratio:'ratio',env:'env',stop:'stop',stop_f:'stopF',stop_r:'stopR',budget_pct:'budget',max_n:'maxN',verified:'verified',fee:'fee',tax:'tax'};
+    Object.keys(map).forEach(function(k){if(k in s)S[map[k]]=s[k]});
+    S.dirty=false;S.onServer=true;lsSave();loadInputs();renderTrades();render();
+  }
+  function pullDay(){
+    if(!API||!S.code)return Promise.resolve();
+    var st=S;
+    setSync('连接服务器…');
+    return fetch(API+'days/'+dayKey()+'?code='+encodeURIComponent(st.code),{credentials:'same-origin'}).then(function(r){
+      if(S!==st)return;                              // 等待期间已经切到别的股票，丢弃这次结果
+      if(r.status===401)throw new Error('auth');
+      if(r.status===404){
+        S.onServer=false;
+        if(hasContent())return doSync();            // 本机有、服务器没有：补传
+        setSync((stockLabel(st.code)||'这只股票')+' 今天还没有记录；填了开盘价或记了交易就会自动保存。','ok');return;
+      }
+      if(!r.ok)throw new Error('http '+r.status);
+      return r.json().then(function(d){
+        if(S!==st)return;
+        if(S.dirty&&(hasContent()||S.onServer))return doSync();   // 本机有没同步上去的改动（包括"删光了"），以本机为准
+        applyDay(d);setSync('已从服务器载入 '+(d.name||st.code)+' '+d.day+' 的记录 ✓','ok');
+      });
+    }).catch(function(e){
+      if(S!==st)return;
+      setSync(e.message==='auth'?'需要登录：刷新页面并输入账号密码。':'没连上服务器，先用本机数据。','bad');
+    });
+  }
+
+  function renderRisks(R){
+    var red=R.filter(function(r){return r.lvl==='red'}),warn=R.filter(function(r){return r.lvl==='warn'}),h='';
+    if(!S.code){
+      h='<div class="empty">先在顶部选一只股票。</div>';
+    }else{
+      h='<div class="rsum">'+(red.length?'<span class="pill bad">必须处理 '+red.length+'</span>':'')+(warn.length?'<span class="pill warn">注意 '+warn.length+'</span>':'')+
+        (!red.length&&!warn.length?'<span class="pill ok">目前没有触发风险提示 ✓</span>':'')+'</div>'+
+        '<ul class="risks">'+R.map(function(r){return '<li class="'+r.lvl+'"><b>'+esc(r.title)+'</b><p>'+esc(r.text)+'</p></li>'}).join('')+'</ul>';
+      if(!red.length&&!warn.length)h+='<div class="hint">检查了：止损价、日预算、笔数上限、收盘前持股数、涨跌停、行情是否可用。每次取到新行情或记一笔交易，都会重新检查。</div>';
+    }
+    $('outRisk').innerHTML=h;
+    /* 结论横幅说的是"条件够不够开新单"；有必须处理的风险时，提醒先处理它（横幅每次渲染都是重新生成的，不会重复追加） */
+    var vp=document.querySelector('#outVerdict .verdict.go p, #outVerdict .verdict.part p');
+    if(red.length&&vp)vp.insertAdjacentHTML('beforeend','<br><b>但下面有必须先处理的风险提示，处理完再考虑开新的 T 单。</b>');
+    var st=$('riskStrip');
+    if(red.length){st.className='riskstrip red';st.hidden=false;
+      st.innerHTML='<b>风险提示</b><span>'+red.map(function(r){return esc(r.title)}).join('；')+'</span><a href="#riskCard">查看详情 ↓</a>'}
+    else if(warn.length){st.className='riskstrip warn';st.hidden=false;
+      st.innerHTML='<b>有 '+warn.length+' 条提醒</b><span>'+warn.map(function(r){return esc(r.title)}).join('；')+'</span><a href="#riskCard">查看详情 ↓</a>'}
+    else{st.hidden=true;st.innerHTML='';st.className='riskstrip'}
+  }
+
+  /* ---------- 实时行情：进入页面 / 切换股票 / 点"刷新行情"时，自动填今日开盘价和实时价 ---------- */
+  var quoteSeq=0;
+  function setQuote(t,bad){var el=$('quoteInfo');el.textContent=t||'';el.style.color=bad?'var(--bad)':''}
+  var sgn=function(v,d){return (v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(d)};
+  var ud=function(v){return v>0?'up':v<0?'down':''};            // 涨红跌绿（中国习惯）
+  /* 只读展示：开盘价、实时价、涨跌幅。实时价的颜色看它比今日开盘价涨还是跌 */
+  function renderQuote(){
+    var o=num(S.openP),l=num(S.liveP),q=lastQuote,h='',chg='',chgCls='';
+    $('openShow').textContent=o>0?pf(o):'—';
+    var el=$('liveShow');el.textContent=l>0?pf(l):'—';
+    $('liveLabel').textContent=q&&q.closed?'收盘价（已收盘，自动取）':'实时价（自动取，不能改）';
+    el.className='qprice'+(o>0&&l>0&&ud(l-o)?' '+ud(l-o):'');
+    if(q&&q.is_today&&q.prev_close>0&&l>0){
+      var d=l-q.prev_close;
+      chg='<span>'+sgn(d/q.prev_close*100,2)+'%　'+sgn(d,2)+'</span><small>今日涨跌（对昨收）</small>';chgCls=ud(d);
+      if(o>0)h+='<span class="qs"><span class="k">较开盘价</span><b class="'+ud(l-o)+'">'+sgn((l-o)/o*100,2)+'%<small>'+sgn(l-o,2)+'</small></b></span>';
+      if(q.turnover>0)h+='<span class="qs"><span class="k">今日换手率</span><b>'+q.turnover.toFixed(2)+'%</b></span>';
+      /* 当天状态（震荡 / 单边）：按分时算，和 K线指标页图表上方那两个是同一套口径；鼠标放上去看依据 */
+      if(dayS&&dayS.ready&&window.T0Ind){
+        var NM=window.T0Ind.STATE_NAME,cl=function(r){return r.state==='up'?'up':r.state==='down'?'down':''};
+        h+='<span class="qs" title="'+esc(dayS.all.text)+'"><span class="k">今天到现在</span><b class="'+cl(dayS.all)+'">'+NM[dayS.all.state]+'</b></span>'+
+           '<span class="qs" title="'+esc(dayS.recent.text)+'"><span class="k">最近 30 分钟</span><b class="'+cl(dayS.recent)+'">'+NM[dayS.recent.state]+'</b></span>';
+      }
+    }else if(q&&!q.is_today){
+      h='<span class="qs"><span class="k">不是今天的行情，不显示涨跌幅</span></span>';
+    }
+    $('qStats').innerHTML=h;
+    var ce=$('qChg');ce.innerHTML=chg;ce.className='qchg'+(chgCls?' '+chgCls:'');
+  }
+  /* ---- 自动刷新：节奏在 refresh.js（有单元测试）。交易时段 5 秒一次，午休/等开盘放慢，已收盘、周末、后台标签页、登录失效都不刷 ---- */
+  var autoOn=LSget('t0-helper-v4:auto')!=='0',quoteTimer=null,errCount=0,authLost=false;
+  function quoteState(){return {auto:autoOn,hidden:document.hidden,authLost:authLost,status:quoteStatus,errCount:errCount,quote:lastQuote,cn:window.T0Refresh.cnClock(new Date())}}
+  function scheduleQuote(){
+    clearTimeout(quoteTimer);quoteTimer=null;
+    if(!window.T0Refresh)return;
+    var st=quoteState(),d=window.T0Refresh.nextDelay(st);
+    $('autoInfo').textContent=window.T0Refresh.label(st,d);
+    if(d!=null)quoteTimer=setTimeout(function(){fetchQuote(true)},d);
+  }
+  /* silent=true 是自动刷新：不闪"正在获取行情…"，不禁用按钮，也不动输入框（只更新行情展示和结果），免得打断你正在输入 */
+  /* 当天状态（震荡 / 单边）：取分时来算。显示在顶部行情区；盘中还用来和你选的"市场环境"对照（提醒在风险提示里，收盘后不提醒）。取不到就不显示，不影响别的 */
+  var dayS=null,dayAt=0,dayCode='';
+  function maybeDayState(q){
+    if(!API||!window.T0Ind||!q||!q.is_today){if(dayS){dayS=null;renderQuote();render()}return}
+    var code=S.code,now=Date.now();
+    /* 盘中每分钟取一次；收盘后数据不再变，取到一次就够了 */
+    if(dayCode===code&&(q.closed?!!dayS:now-dayAt<60000))return;
+    if(dayCode===code&&now-dayAt<10000)return;
+    dayAt=now;dayCode=code;
+    fetch(API+'minute?code='+encodeURIComponent(code),{credentials:'same-origin'}).then(function(r){return r.ok?r.json():null}).then(function(j){
+      if(S.code!==code)return;
+      dayS=j&&j.points?window.T0Ind.dayState(j.points):null;renderQuote();render();
+    }).catch(function(){});
+  }
+  /* 大盘成交额那一行：今天到现在两市成交多少、比昨天同一时刻多还是少、按比例估的全天、涨跌家数。盘中 30 秒取一次，收盘后取到一次就够；取不到就整行不显示 */
+  var mktAt=0,mktDone=false,mktOpen=LSget(KEYBASE+':mktOpen')==='1';      /* 手机上那条是否展开：记在浏览器里，下次打开还是上次的样子 */
+  $('mkt').addEventListener('click',function(e){
+    var b=e.target.closest&&e.target.closest('.msum');if(!b)return;
+    mktOpen=!mktOpen;LSset(KEYBASE+':mktOpen',mktOpen?'1':'0');$('mkt').classList.toggle('open',mktOpen);b.setAttribute('aria-expanded',mktOpen?'true':'false');
+  });
+  function yi(v){return fmt(Math.round(v/1e8))+' 亿'}
+  function yiS(v){return (v>0?'+':v<0?'−':'')+fmt(Math.round(Math.abs(v)/1e8))+' 亿'}
+  function renderMarket(m){
+    var el=$('mkt');if(!m){el.hidden=true;return}
+    var c=function(v){return v>0?'up':v<0?'down':''},h=[],today=m.date===todayStr();
+    var w=m.diff>0?'放量':m.diff<0?'缩量':'持平';
+    h.push('<span><span class="tag">大盘</span>沪深成交 <b>'+yi(m.amount)+'</b></span>');
+    if(m.diff!=null)h.push('<span>较昨天'+(m.closed?'全天':'同一时刻')+' <b class="'+c(m.diff)+'">'+yiS(m.diff)+'</b><span class="pill '+(c(m.diff)||'flat')+'">'+w+'</span></span>');
+    if(!m.closed&&m.est_full!=null)h.push('<span title="昨天全天 × 今天到现在 ÷ 昨天同一时刻，只是按比例外推">按比例估全天 <b>'+yi(m.est_full)+'</b>较昨天全天 <b class="'+c(m.est_diff)+'">'+yiS(m.est_diff)+'</b></span>');
+    if(m.breadth)h.push('<span>涨 <b class="up">'+fmt(m.breadth.up)+'</b>跌 <b class="down">'+fmt(m.breadth.down)+'</b></span>');
+    if(m.limits)h.push('<span title="东方财富的口径，可能和别的软件差几家">涨停 <b class="up">'+fmt(m.limits.up)+'</b>跌停 <b class="down">'+fmt(m.limits.down)+'</b></span>');
+    h.push('<span class="src">'+(today?'':m.date+' ')+m.time+(m.closed?' 已收盘':'')+' · 腾讯财经（涨停跌停：东方财富），成交额和涨跌家数不含北交所</span>');
+    /* 上面一行：几个指数的点位和涨跌幅 */
+    var ix=(m.indexes||[]).map(function(x){var k=c(x.pct);return '<span class="idx">'+esc(x.name)+' <b class="'+k+'">'+x.price.toFixed(2)+'</b><i class="'+k+'">'+(x.pct>0?'+':x.pct<0?'−':'')+Math.abs(x.pct).toFixed(2)+'%</i></span>'}).join('');
+    var i0=(m.indexes||[])[0],sum='<span class="tag">大盘</span><span class="sx">'+
+      (i0?esc(i0.name.replace('指数',''))+' <b class="'+c(i0.pct)+'">'+(i0.pct>0?'+':i0.pct<0?'−':'')+Math.abs(i0.pct).toFixed(2)+'%</b> ':'')+'成交 <b>'+yi(m.amount)+'</b></span>'+
+      (m.diff!=null?'<span class="pill '+(c(m.diff)||'flat')+'">'+w+'</span>':'')+'<span class="arr" aria-hidden="true">▾</span>';
+    el.innerHTML='<button type="button" class="msum" aria-expanded="'+(mktOpen?'true':'false')+'">'+sum+'</button>'+(ix?'<div class="mrow">'+ix+'</div>':'')+'<div class="mrow">'+h.join('')+'</div>';
+    el.classList.toggle('open',mktOpen);el.hidden=false;
+  }
+  function maybeMarket(){
+    if(!API||mktDone)return;
+    var now=Date.now();if(now-mktAt<30000)return;mktAt=now;
+    fetch(API+'market',{credentials:'same-origin'}).then(function(r){return r.ok?r.json():null}).then(function(m){
+      if(m&&m.closed)mktDone=true;renderMarket(m);
+    }).catch(function(){});
+  }
+  maybeMarket();                                    /* 打开页面就取一次，不等个股行情 */
+  /* 打开页面/切换股票时：行情和当天记录同时去取（各等各的），但行情的结果要等当天记录载入完再套上去，顺序和以前一样 */
+  function preQuote(){return API&&/^\d{6}$/.test(S.code||'')?fetch(API+'quote?code='+encodeURIComponent(S.code),{credentials:'same-origin'}):null}
+  function loadDayAndQuote(){var pre=preQuote();if(pre)pre.catch(function(){});return pullDay().then(function(){return fetchQuote(false,pre)})}
+  function fetchQuote(silent,pre){
+    clearTimeout(quoteTimer);quoteTimer=null;
+    if(!API||!S.code)return Promise.resolve();
+    if(!/^\d{6}$/.test(S.code)){
+      quoteStatus='unsupported';lastQuote=null;renderQuote();render();scheduleQuote();
+      setQuote('这只股票的代码不是 6 位 A 股/ETF 代码，暂不支持自动取价（开盘价和实时价不能手填），所以没法给出判断。');
+      return Promise.resolve();
+    }
+    var st=S,seq=++quoteSeq,quiet=!!silent&&quoteStatus==='ok'&&!!lastQuote;
+    if(!quiet){quoteStatus='loading';setQuote('正在获取行情…');$('quoteBtn').disabled=true;render()}
+    return (pre||fetch(API+'quote?code='+encodeURIComponent(st.code),{credentials:'same-origin'})).then(function(r){
+      if(r.status===401){authLost=true;throw new Error('登录已失效，请刷新页面重新登录')}   // 再请求只会被拒绝，还会累计登录失败次数，所以立刻停止自动刷新
+      return r.json().catch(function(){return {}}).then(function(j){if(!r.ok)throw new Error(j.detail||('行情接口出错 '+r.status));return j});
+    }).then(function(q){
+      if(S!==st||seq!==quoteSeq)return;                 // 等待期间切换了股票，或又发起了新的请求：丢弃这次结果
+      lastQuote=q;quoteStatus='ok';errCount=0;authLost=false;
+      var oldOpen=S.openP,oldClose=S.closeP;
+      S.liveP=q.price;
+      if(q.open_available)S.openP=q.open;
+      if(q.is_today)S.closeP=q.closed?q.price:0;              // 已收盘（行情时间 ≥ 15:00）：最新价就是今日收盘价；盘中没有收盘价
+      if((S.openP!==oldOpen||S.closeP!==oldClose)&&hasContent())save();   // 当天已有记录：把行情里的开盘价/收盘价同步进去
+      else lsSave();
+      renderQuote();render();maybeDayState(q);maybeMarket();
+      var t=q.quote_time?q.quote_time.replace('T',' ').slice(0,19):'',src=q.source==='sina'?'新浪财经':'腾讯财经';
+      var base='今开 '+(q.open>0?pf(q.open):'—')+'　昨收 '+pf(q.prev_close)+'　最高 '+pf(q.high)+'　最低 '+pf(q.low)+'（'+t+'，'+src+'）';
+      if(q.closed)setQuote(base+'。已收盘：当前价就是今日收盘价（已自动记入当天记录）。价格都来自行情，不能手动改。');
+      else if(q.open_available)setQuote(base+'。开盘价和实时价都来自行情，不能手动改。');
+      else if(!q.is_today)setQuote('最近一次行情是 '+t+'（不是今天，可能还没开盘或今天休市）：价格 '+pf(q.price)+'，今天的开盘价还没有。');
+      else setQuote(base+'。今天还没有开盘价（未开盘或停牌）。');
+    }).catch(function(e){
+      if(S!==st||seq!==quoteSeq)return;
+      quoteStatus='error';quoteErr=e.message;errCount++;       // 保留上一次的价格和展示（lastQuote 不清空），只标记"这次没取到"
+      renderQuote();render();
+      setQuote('取行情失败：'+e.message+(authLost?'。':'。稍后会自动重试，也可以点「刷新行情」。'),true);
+    }).then(function(){if(seq===quoteSeq){$('quoteBtn').disabled=false;scheduleQuote()}});
+  }
+  $('quoteBtn').addEventListener('click',function(){fetchQuote()});
+  $('autoQ').checked=autoOn;
+  $('autoQ').addEventListener('change',function(){
+    autoOn=this.checked;LSset('t0-helper-v4:auto',autoOn?'1':'0');
+    if(autoOn)fetchQuote(true);else scheduleQuote();
+  });
+  /* 标签页切到后台就暂停（不白白请求），切回来立刻刷新一次再恢复 */
+  document.addEventListener('visibilitychange',function(){
+    if(document.hidden)scheduleQuote();
+    else if(autoOn&&S.code)fetchQuote(true);
+  });
+
+  /* ---------- 股票：下拉框里只有"股票管理"里添加过的股票，这里不新增 ---------- */
+  var stocks=[],stocksLoaded=false;                  // [{code,name,days,n_trades,last_day}]
+  function stockOf(code){for(var i=0;i<stocks.length;i++)if(stocks[i].code===code)return stocks[i];return null}
+  function stockLabel(code){var x=stockOf(code);return x?x.name+'（'+x.code+'）':''}
+  function renderSymSel(){
+    $('symSel').innerHTML=stocks.length?stocks.map(function(x){
+      return '<option value="'+esc(x.code)+'"'+(x.code===curCode?' selected':'')+'>'+esc(x.name)+'（'+esc(x.code)+'）</option>'}).join('')
+      :'<option value="">— 还没有股票 —</option>';
+    var x=stockOf(curCode),t;
+    if(!API)t='离线模式没有股票管理，请通过 https://waynelu.cn/stock/t0/ 打开本页使用。';
+    else if(!stocksLoaded)t='正在加载股票列表…';
+    else if(!stocks.length)t='还没有股票。请先到左边的「股票管理」添加（按代码或名称搜索）；这里的下拉框只会出现那里添加过的股票。';
+    else if(!x)t='请选择一只股票。';
+    else if(x.days)t=stockLabel(x.code)+'：共 '+x.days+' 天记录、'+x.n_trades+' 笔成交，最近一次 '+x.last_day+'。';
+    else t=stockLabel(x.code)+' 还没有交易记录（填了开盘价或记下第一笔交易后会自动保存）。';
+    $('symInfo').textContent=t;
+  }
+  function loadStocks(){
+    if(!API)return Promise.resolve();
+    return fetch(API+'stocks',{credentials:'same-origin'}).then(function(r){if(!r.ok)throw new Error('x');return r.json()})
+      .then(function(j){
+        stocks=j.stocks||[];stocksLoaded=true;
+        if(!stockOf(curCode))switchStock(stocks.length?stocks[0].code:'');   // 第一次打开，或选中的股票已被删除：选最靠前（最近有记录）的那只
+        else renderSymSel();
+      }).catch(function(){stocksLoaded=true;renderSymSel()});
+  }
+  function switchStock(code){
+    clearTimeout(syncTimer);
+    if(API&&S.dirty&&hasContent())doSync();          // 先把当前这只没存上的存了（doSync 内部拍快照）
+    curCode=code;KEY=KEYBASE+':s:'+code;LSset(KEYBASE+':sel',code);
+    S=loadState(code);lastQuote=null;quoteStatus='idle';dayS=null;dayAt=0;rollover();
+    renderSymSel();loadInputs();renderTrades();render();
+    setSync('');
+    if(API)loadDayAndQuote();
+  }
+  $('symSel').addEventListener('change',function(){if(this.value!==curCode)switchStock(this.value)});
+
+  window.addEventListener('pagehide',function(){if(API&&S.dirty&&hasContent())doSync(true)});
+
+  if(API){$('storeNote').textContent='数据自动保存到服务器（PostgreSQL），按登录账号分开，别人看不到；也在本机浏览器留一份。';
+    if(user)$('who').textContent='当前账号：'+user}
+  rollover();
+  renderSymSel();loadInputs();renderTrades();render();
+  if(API){loadDayAndQuote();loadStocks()}
+  }
+  if(window.T0_BOOT&&window.T0_BOOT.user)start(window.T0_BOOT.user);       /* 服务器已经把当前账号写在页面里了：不用再等一次 /api/me */
+  else if(API0){
+    fetch(API0+'me',{credentials:'same-origin'}).then(function(r){if(!r.ok)throw new Error('me '+r.status);return r.json()})
+      .then(function(j){start(j.user)}).catch(function(){start('')});
+  }else start('');
+})();
+</script>
+</body>
+</html>
