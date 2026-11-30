@@ -1,0 +1,17 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# 编辑器 / 系统
+.idea/
+.vscode/
+.DS_Store
+
+# 配置和密钥：只在服务器上，不进仓库
+.env
+.env.*
+*.env
+*.bak
+*.bak-*

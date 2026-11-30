@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>申请账号 · 做T助手</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%231f6f6b'/%3E%3Cstop offset='1' stop-color='%230f4a47'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='15' fill='url(%23g)'/%3E%3Cpath d='M18 18h28v7.5H36V47h-8V25.5H18z' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#f6f5f1;--surface:#fff;--ink:#1d1f24;--ink2:#5b616b;--line:#e4e2db;
+  --accent:#1f6f6b;--accent-bg:#e3f0ee;--bad:#b3362d;--bad-bg:#fae4e1;
+  --shadow:0 1px 2px rgba(30,32,36,.05),0 12px 32px rgba(30,32,36,.08);
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#15171a;--surface:#1e2125;--ink:#ecebe6;--ink2:#a2a7ae;--line:#32363c;--accent:#5fc2bb;--accent-bg:#203836;--bad:#f08a80;--bad-bg:#3b2220;--shadow:none}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100vh;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);background:var(--bg);color:var(--ink);
+  font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+/* 左边品牌区：深墨绿底，明暗主题下都是这个颜色 */
+.hero{position:sticky;top:0;height:100vh;overflow:hidden;display:flex;flex-direction:column;padding:44px 52px 28px;color:#eef6f4;
+  background:radial-gradient(120% 80% at 0% 0%,#226f6a 0%,transparent 60%),linear-gradient(160deg,#17524f 0%,#0b2a29 100%)}
+.hbrand{display:flex;align-items:center;gap:12px;font-size:18px;font-weight:650;letter-spacing:.01em}
+.hlogo{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-weight:800;font-size:19px;color:#0e3a38;background:#eef6f4}
+.hmid{margin:auto 0;padding:28px 0;max-width:520px}
+.hero h2{margin:0 0 10px;font-size:34px;line-height:1.28;font-weight:700;letter-spacing:-.01em}
+.hero .lead{margin:0 0 26px;font-size:15px;color:rgba(238,246,244,.72)}
+.spark{display:block;width:100%;height:auto;margin:0 0 26px}
+.mottos{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.mottos li{display:flex;align-items:baseline;gap:12px;font-size:15px;font-weight:600}
+.mottos li span{flex:none;width:22px;font-size:12px;font-weight:700;color:rgba(238,246,244,.5);font-variant-numeric:tabular-nums}
+.hfoot{font-size:12px;color:rgba(238,246,244,.5)}
+/* 右边表单 */
+.panel{display:grid;place-items:center;padding:40px 24px}
+.box{width:100%;max-width:380px}
+h1{font-size:28px;margin:0 0 4px;font-weight:700;line-height:1.2}
+.sub{font-size:14px;color:var(--ink2);margin:0 0 28px}
+label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--ink2);margin-bottom:16px}
+input,textarea{width:100%;font:inherit;font-size:15px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;transition:border-color .15s,box-shadow .15s}
+input:hover,textarea:hover{border-color:var(--ink2)}
+input:focus,textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-bg)}
+textarea{resize:vertical;min-height:64px}
+.pw{position:relative;display:block}
+.pw input{padding-right:64px}
+.pw .eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:auto;margin:0;padding:6px 10px;border:0;border-radius:8px;background:none;color:var(--ink2);font:inherit;font-size:13px;cursor:pointer}
+.pw .eye:hover{background:var(--bg);color:var(--ink)}
+.pw .eye:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.primary{width:100%;font:inherit;font-size:15px;font-weight:600;border:0;border-radius:12px;padding:13px;margin-top:4px;background:var(--accent);color:var(--surface);cursor:pointer;transition:opacity .15s,transform .05s}
+.primary:hover{opacity:.92}.primary:active{transform:translateY(1px)}
+.primary:disabled{opacity:.55;cursor:default}
+.primary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.err{min-height:22px;margin:0 0 10px;color:var(--bad);font-size:14px}
+.tip{margin:20px 0 0;font-size:13px;color:var(--ink2);text-align:center}
+.tip a{color:var(--accent);font-weight:600}
+.opt{color:var(--ink2);font-weight:400}
+.hint{font-size:12px;color:var(--ink2);margin:-8px 0 16px}
+.sec{font-size:12px;color:var(--ink2);margin:6px 0 12px;padding-top:14px;border-top:1px solid var(--line)}
+.done{padding:8px 0 4px}
+.done h2{font-size:22px;margin:0 0 10px}
+.done p{margin:0 0 18px;color:var(--ink2)}
+.done a.btn{display:block;text-align:center;text-decoration:none;font-weight:600;border-radius:12px;padding:13px;background:var(--accent);color:var(--surface)}
+.disc{margin:20px 0 0;padding-top:16px;border-top:1px solid var(--line);font-size:12px;color:var(--ink2);line-height:1.7}
+.disc b{color:var(--ink)}
+/* 窄屏：品牌区缩成顶部一条，只留名字和一句话，表单在下面 */
+@media (max-width:860px){
+  body{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}
+  .hero{position:relative;height:auto;padding:20px 20px 22px}
+  .hmid{margin:14px 0 0;padding:0}
+  .hero h2{font-size:20px;margin:0 0 4px}
+  .hero .lead{font-size:13px;margin:0}
+  .mottos,.hfoot{display:none}
+  .spark{position:absolute;left:0;right:0;bottom:0;margin:0;opacity:.35;pointer-events:none}
+  .hbrand,.hmid{position:relative;z-index:1}
+  .panel{place-items:start center;padding:28px 20px 36px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<aside class="hero" aria-label="做T助手">
+  <div class="hbrand"><span class="hlogo">T</span>做T助手</div>
+  <div class="hmid">
+    <h2>按自己的规则做T，<br>记下每一笔，收盘复盘。</h2>
+    <p class="lead">开盘前定好止损和预算，盘中对着规则做，收盘看哪笔守住了、哪笔违规了。</p>
+    <svg class="spark" viewBox="0 0 480 160" aria-hidden="true" focusable="false">
+      <defs><linearGradient id="sg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#8fe0d6" stop-opacity=".38"/><stop offset="1" stop-color="#8fe0d6" stop-opacity="0"/></linearGradient></defs>
+      <path d="M0,160 L0.0,95.0 L8.1,95.8 L16.3,102.9 L24.4,102.1 L32.5,102.0 L40.7,103.4 L48.8,97.7 L56.9,97.7 L65.1,99.8 L73.2,104.6 L81.4,97.4 L89.5,93.8 L97.6,86.6 L105.8,91.7 L113.9,94.9 L122.0,86.8 L130.2,94.9 L138.3,102.7 L146.4,105.1 L154.6,106.9 L162.7,100.8 L170.8,91.7 L179.0,91.5 L187.1,83.1 L195.3,77.1 L203.4,71.9 L211.5,63.0 L219.7,61.7 L227.8,59.9 L235.9,65.0 L244.1,64.6 L252.2,66.3 L260.3,65.5 L268.5,67.6 L276.6,66.1 L284.7,61.5 L292.9,69.3 L301.0,77.1 L309.2,82.2 L317.3,85.0 L325.4,81.1 L333.6,75.7 L341.7,71.3 L349.8,63.2 L358.0,67.0 L366.1,64.5 L374.2,69.8 L382.4,67.0 L390.5,74.2 L398.6,79.4 L406.8,70.1 L414.9,64.3 L423.1,70.6 L431.2,69.4 L439.3,76.9 L447.5,74.4 L455.6,66.3 L463.7,67.7 L471.9,71.8 L480.0,67.1 L480,160 Z" fill="url(#sg)"/>
+      <polyline points="0.0,95.0 8.1,95.4 16.3,97.9 24.4,99.0 32.5,99.6 40.7,100.2 48.8,99.8 56.9,99.6 65.1,99.6 73.2,100.1 81.4,99.9 89.5,99.4 97.6,98.4 105.8,97.9 113.9,97.7 122.0,97.0 130.2,96.9 138.3,97.2 146.4,97.6 154.6,98.1 162.7,98.2 170.8,97.9 179.0,97.6 187.1,97.0 195.3,96.2 203.4,95.3 211.5,94.1 219.7,93.0 227.8,91.8 235.9,90.9 244.1,90.1 252.2,89.3 260.3,88.6 268.5,88.0 276.6,87.4 284.7,86.6 292.9,86.2 301.0,85.9 309.2,85.8 317.3,85.8 325.4,85.7 333.6,85.5 341.7,85.1 349.8,84.6 358.0,84.2 366.1,83.8 374.2,83.5 382.4,83.2 390.5,83.0 398.6,82.9 406.8,82.7 414.9,82.3 423.1,82.1 431.2,81.9 439.3,81.8 447.5,81.6 455.6,81.4 463.7,81.1 471.9,81.0 480.0,80.7" fill="none" stroke="#e8c874" stroke-opacity=".7" stroke-width="1.5" stroke-dasharray="4 4"/>
+      <polyline points="0.0,95.0 8.1,95.8 16.3,102.9 24.4,102.1 32.5,102.0 40.7,103.4 48.8,97.7 56.9,97.7 65.1,99.8 73.2,104.6 81.4,97.4 89.5,93.8 97.6,86.6 105.8,91.7 113.9,94.9 122.0,86.8 130.2,94.9 138.3,102.7 146.4,105.1 154.6,106.9 162.7,100.8 170.8,91.7 179.0,91.5 187.1,83.1 195.3,77.1 203.4,71.9 211.5,63.0 219.7,61.7 227.8,59.9 235.9,65.0 244.1,64.6 252.2,66.3 260.3,65.5 268.5,67.6 276.6,66.1 284.7,61.5 292.9,69.3 301.0,77.1 309.2,82.2 317.3,85.0 325.4,81.1 333.6,75.7 341.7,71.3 349.8,63.2 358.0,67.0 366.1,64.5 374.2,69.8 382.4,67.0 390.5,74.2 398.6,79.4 406.8,70.1 414.9,64.3 423.1,70.6 431.2,69.4 439.3,76.9 447.5,74.4 455.6,66.3 463.7,67.7 471.9,71.8 480.0,67.1" fill="none" stroke="#8fe0d6" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    </svg>
+    <ul class="mottos">
+      <li><span>01</span>到了止损价就执行，不讨价还价</li>
+      <li><span>02</span>日预算用完就停，明天市场还在</li>
+      <li><span>03</span>收盘持股回到开盘数，今天的事今天了</li>
+      <li><span>04</span>不追高，不上头，遵守纪律</li>
+    </ul>
+  </div>
+  <div class="hfoot">上面的走势线只是装饰示意，不是真实行情。</div>
+</aside>
+<main class="panel">
+  <div class="box">
+  <h1>申请账号</h1>
+  <p class="sub">提交后等管理员审批，通过了才能登录</p>
+  <form id="f" autocomplete="on" novalidate>
+    <label>用户名<input id="u" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" required autofocus></label>
+    <p class="hint">登录时用。小写字母、数字、下划线、点、减号，1~32 位，以字母或数字开头。</p>
+    <label>密码<span class="pw"><input id="p" name="new-password" type="password" autocomplete="new-password" maxlength="256" required><button class="eye" type="button" aria-pressed="false" aria-label="显示或隐藏密码">显示</button></span></label>
+    <label>再输一次密码<span class="pw"><input id="p2" name="new-password2" type="password" autocomplete="new-password" maxlength="256" required><button class="eye" type="button" aria-pressed="false" aria-label="显示或隐藏密码">显示</button></span></label>
+    <p class="hint">至少 8 位。密码只保存加密后的结果，管理员也看不到。</p>
+    <p class="sec">下面三项都是选填，只有管理员审批时能看到，方便确认你是谁、有事能联系上你。</p>
+    <label><span>申请说明 <span class="opt">（选填）</span></span><textarea id="note" maxlength="200" placeholder="比如：我是谁、谁介绍来的"></textarea></label>
+    <label><span>邮箱 <span class="opt">（选填）</span></span><input id="email" name="email" type="email" autocomplete="email" maxlength="100"></label>
+    <label><span>电话 <span class="opt">（选填）</span></span><input id="phone" name="tel" type="tel" autocomplete="tel" maxlength="20"></label>
+    <p class="err" id="err" role="alert"></p>
+    <button class="primary" id="go" type="submit">提交申请</button>
+  </form>
+  <div class="done" id="done" hidden>
+    <h2>申请已提交</h2>
+    <p>账号 <b id="who"></b> 正在等管理员审批。通过之后，用刚才填的用户名和密码登录即可；这里不会另外发通知，过一阵回来试试登录。</p>
+    <a class="btn" href="login.html">回到登录页</a>
+  </div>
+  <p class="tip" id="back">已经有账号了？<a href="login.html">去登录</a></p>
+  <p class="disc">本工具只把你自己设的规则和公开行情做对照，帮你记录和复盘，<b>不构成任何投资建议</b>，不荐股、不预测涨跌；买卖决定和盈亏由你自己负责。申请账号即表示你了解这一点。</p>
+  </div>
+</main>
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  function fail(msg,el){$('err').textContent=msg;if(el)el.focus()}
+  $('f').addEventListener('submit',function(e){
+    e.preventDefault();
+    var u=$('u').value.trim().toLowerCase(),p=$('p').value,note=$('note').value.trim(),email=$('email').value.trim(),phone=$('phone').value.trim();
+    if(!/^[a-z0-9][a-z0-9_.-]{0,31}$/.test(u))return fail('用户名只能用小写字母、数字、下划线、点、减号，1~32 位，且以字母或数字开头。',$('u'));
+    if(p.length<8)return fail('密码至少 8 位。',$('p'));
+    if(p!==$('p2').value)return fail('两次输入的密码不一样。',$('p2'));
+    if(email&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return fail('邮箱格式不对（不想填可以留空）。',$('email'));
+    if(phone&&!/^\+?[0-9][0-9 -]{4,18}[0-9]$/.test(phone))return fail('电话格式不对（不想填可以留空）。',$('phone'));
+    $('go').disabled=true;$('go').textContent='提交中…';$('err').textContent='';
+    fetch('api/register',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({username:u,password:p,note:note,email:email,phone:phone})})
+      .then(function(r){return r.json().catch(function(){return {}}).then(function(j){return {ok:r.ok,status:r.status,j:j}})})
+      .then(function(r){
+        if(r.ok){$('who').textContent=r.j.user;$('f').hidden=true;$('back').hidden=true;$('done').hidden=false;return}
+        fail(typeof r.j.detail==='string'?r.j.detail:'提交失败（'+r.status+'），请检查填写的内容。');
+      })
+      .catch(function(){fail('连不上服务器，请稍后再试。')})
+      .then(function(){$('go').disabled=false;$('go').textContent='提交申请'});
+  });
+  /* 密码框右边的「显示 / 隐藏」 */
+  Array.prototype.forEach.call(document.querySelectorAll('.eye'),function(b){
+    b.addEventListener('click',function(){
+      var i=b.parentNode.querySelector('input'),show=i.type==='password';
+      i.type=show?'text':'password';b.textContent=show?'隐藏':'显示';b.setAttribute('aria-pressed',show?'true':'false');i.focus();
+    });
+  });
+
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>股票管理</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%231f6f6b'/%3E%3Cstop offset='1' stop-color='%230f4a47'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='15' fill='url(%23g)'/%3E%3Cpath d='M18 18h28v7.5H36V47h-8V25.5H18z' fill='%23fff'/%3E%3C/svg%3E">
+<script src="nav.js"></script>
+<style>
+:root{
+  --bg:#f6f5f1;--surface:#fff;--ink:#1d1f24;--ink2:#5b616b;--line:#e4e2db;
+  --accent:#1f6f6b;--accent-bg:#e3f0ee;
+  --ok:#1f7a4d;--ok-bg:#e2f2e8;--warn:#9a6410;--warn-bg:#faefd9;--bad:#b3362d;--bad-bg:#fae4e1;
+  --shadow:0 1px 2px rgba(30,32,36,.05),0 8px 24px rgba(30,32,36,.06);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#15171a;--surface:#1e2125;--ink:#ecebe6;--ink2:#a2a7ae;--line:#32363c;
+    --accent:#5fc2bb;--accent-bg:#203836;
+    --ok:#6ccb94;--ok-bg:#1d3326;--warn:#e0b45c;--warn-bg:#3a2f18;--bad:#f08a80;--bad-bg:#3b2220;
+    --shadow:none;
+  }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+a{color:var(--accent)}
+.wrap{max-width:1760px;margin:0 auto;padding:28px 32px 56px}
+@media (max-width:760px){.wrap{padding:20px 14px 40px}}
+h1{font-size:26px;margin:0 0 4px;font-weight:650}
+.sub{color:var(--ink2);margin:0 0 16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:22px;box-shadow:var(--shadow)}
+.two{display:grid;grid-template-columns:minmax(300px,1fr) minmax(0,2.4fr);gap:20px;align-items:start}
+.two .row{grid-template-columns:1fr}
+@media (max-width:1100px){.two{grid-template-columns:minmax(0,1fr)}}
+.two>.card{min-width:0}
+.card h2{font-size:18px;margin:0 0 12px;font-weight:650}
+.card h2 small{font-weight:400;font-size:12px;color:var(--ink2);margin-left:8px}
+.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (max-width:560px){.row{grid-template-columns:1fr}}
+label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--ink2)}
+input[type=text]{width:100%;font:inherit;font-size:14px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
+input:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.btn{font:inherit;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:10px;padding:9px 16px;cursor:pointer;transition:border-color .15s,background .15s}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--surface);font-weight:600}
+.btn.danger{color:var(--bad)}
+.btn.sm{padding:4px 10px}
+.row2{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.hint{font-size:12px;color:var(--ink2)}
+.srch{display:flex;gap:8px;margin-top:6px}.srch input{flex:1;min-width:0}.srch .btn{white-space:nowrap}
+.found{list-style:none;margin:8px 0 0;padding:0;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.found li{display:flex;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid var(--line);min-height:48px}
+.found li:first-child{border-top:0}
+.found .code{font-variant-numeric:tabular-nums;font-weight:650}
+.found .nm{flex:1;min-width:0}
+#found.busy{opacity:.45;pointer-events:none}
+.found .mk{color:var(--ink2);font-size:12px;white-space:nowrap}
+.msg.ok{color:var(--ok)}.msg.bad{color:var(--bad)}
+.tbl{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:640px}
+th{font-size:12px;color:var(--ink2);font-weight:500;text-align:left;padding:0 8px 8px 0;white-space:nowrap}
+td{padding:9px 8px 9px 0;border-top:1px solid var(--line);vertical-align:middle}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+td.code{font-variant-numeric:tabular-nums;font-weight:600}
+td.act{white-space:nowrap;text-align:right}
+td.act>*{margin-left:6px}
+/* 手机上：去掉「记录天数」「成交笔数」「最近一天」三列、不再强制最小宽度，删除按钮才不会被挤到屏幕外 */
+@media (max-width:560px){table{min-width:0}th:nth-child(4),td:nth-child(4),th:nth-child(5),td:nth-child(5),th:nth-child(6),td:nth-child(6){display:none}td:nth-child(2){white-space:nowrap}td{padding-right:6px}td.act{padding-right:0}td.act>*{margin-left:4px}}
+.empty{color:var(--ink2);padding:8px 0}
+.foot{color:var(--ink2);font-size:12px;margin-top:20px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>股票管理</h1>
+  <p class="sub">在这里搜索并添加你关注的股票。做T助手顶部的下拉框只会出现这里的股票；在「我的持仓」里录入的股票也会自动出现在这里，两边是同一份。<span class="hint" id="who" style="margin-left:8px"></span></p>
+
+  <div class="two">
+  <div class="card">
+    <h2>添加股票</h2>
+    <label for="q">搜索股票</label>
+    <div class="srch"><input type="text" id="q" maxlength="20" placeholder="代码、名称或拼音首字母，如 300364 / 中文在线 / zwzx" autocomplete="off" enterkeyhint="search"><button class="btn primary" id="go" type="button">搜索</button></div>
+    <div class="hint msg" id="addMsg" role="status" style="margin-top:8px"></div>
+    <div id="found"></div>
+    <div class="hint" style="margin-top:10px">只能从搜到的结果里选，代码和名称都以搜到的为准，不能手填；搜不到的加不进来。只支持 A 股和场内 ETF（6 位代码），同一只只能添加一次。</div>
+  </div>
+
+  <div class="card">
+    <h2>我的股票<small id="count"></small></h2>
+    <div id="list"><div class="empty">加载中…</div></div>
+    <div class="hint msg" id="listMsg" role="status" style="margin-top:8px"></div>
+  </div>
+  </div>
+
+  <p class="foot">删除一只股票会同时永久删除它名下所有的交易记录和笔记，删除前会让你确认，删除后无法恢复。还在「我的持仓」里的股票删不了，要先到我的持仓里把它去掉。</p>
+</div>
+
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  var esc=function(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
+  var results=[],lookTimer=null,lookSeq=0;      // results：最近一次搜到的 [{code,name,market,added}]
+
+  function say(el,text,kind){el.textContent=text||'';el.className='hint msg'+(kind?' '+kind:'')}
+  function ask(msg){try{return confirm(msg)}catch(e){return false}}        // 确认框不可用时默认不删
+  function detail(j,fallback){
+    if(j&&typeof j.detail==='string')return j.detail;
+    if(j&&Array.isArray(j.detail))return '代码或名称格式不对，请检查后重试。';
+    return fallback;
+  }
+  function req(url,opt){
+    opt=Object.assign({credentials:'same-origin'},opt||{});
+    return fetch(url,opt).then(function(r){
+      if(r.status===401)throw new Error('需要登录：刷新页面并输入账号密码');
+      return r.text().then(function(t){var j=null;try{j=t?JSON.parse(t):null}catch(e){}return {status:r.status,ok:r.ok,json:j}});
+    });
+  }
+
+  function render(){
+    $('count').textContent=stocks.length?'共 '+stocks.length+' 只':'';
+    if(!stocks.length){$('list').innerHTML='<div class="empty">还没有股票。在「添加股票」里搜一只加进来，例如搜 300364 或 中文在线。</div>';return}
+    $('list').innerHTML='<div class="tbl"><table><thead><tr><th>代码</th><th>名称</th><th class="n">持仓</th><th class="n">记录天数</th><th class="n">成交笔数</th><th>最近一天</th><th></th></tr></thead><tbody>'+
+      stocks.map(function(s){
+        return '<tr data-code="'+esc(s.code)+'"><td class="code">'+esc(s.code)+'</td><td>'+esc(s.name)+'</td><td class="n">'+(s.held_shares?'<a href="holdings.html">'+Number(s.held_shares).toLocaleString('zh-CN')+' 股</a>':'—')+'</td><td class="n">'+s.days+'</td><td class="n">'+s.n_trades+'</td><td>'+(s.last_day||'—')+'</td>'+
+          '<td class="act">'+(s.days?'<a href="journal.html?code='+encodeURIComponent(s.code)+'">复盘</a>':'')+'<button class="btn sm danger del" type="button">删除</button></td></tr>';
+      }).join('')+'</tbody></table></div>';
+  }
+
+  function load(){
+    return Promise.all([req('api/stocks'),req('api/me')]).then(function(r){
+      if(!r[0].ok)throw new Error(detail(r[0].json,'加载失败 '+r[0].status));
+      stocks=r[0].json.stocks||[];render();
+      if(r[1].ok&&r[1].json)$('who').textContent='当前账号：'+r[1].json.user+'（只显示你自己的股票）';
+    }).catch(function(e){say($('listMsg'),e.message,'bad');$('list').innerHTML=''});
+  }
+
+  function renderFound(){
+    $('found').className='';
+    $('found').innerHTML=results.length?'<ul class="found">'+results.map(function(r){
+      return '<li><span class="code">'+esc(r.code)+'</span><span class="nm">'+esc(r.name)+'</span><span class="mk">'+esc(r.market||'')+'</span>'+
+        (r.added?'<span class="hint">已添加</span>':'<button class="btn sm primary pick" type="button" data-code="'+esc(r.code)+'">添加</button>')+'</li>';
+    }).join('')+'</ul>':'';
+  }
+  function search(now){
+    var q=$('q').value.replace(/\s+/g,''),m=$('addMsg'),seq=++lookSeq;
+    clearTimeout(lookTimer);
+    if(!q){results=[];renderFound();return say(m,now===true?'先输入代码、名称或拼音首字母。':'',now===true?'bad':'')}
+    if(!/^[0-9A-Za-z\u3400-\u4dbf\u4e00-\u9fff*]+$/.test(q)){results=[];renderFound();return say(m,'搜索词只能是数字、字母或汉字。','bad')}
+    say(m,'正在搜…');$('found').className='busy';       /* 上一次的结果先变灰、点不了，免得搜新词时误点旧结果 */
+    lookTimer=setTimeout(function(){
+      req('api/stocks/search?q='+encodeURIComponent(q)).then(function(r){
+        if(seq!==lookSeq)return;                                            // 期间又改了搜索词：丢掉这次结果
+        if(!r.ok){results=[];renderFound();return say(m,detail(r.json,'搜索失败 '+r.status),'bad')}
+        results=r.json.results||[];renderFound();
+        say(m,results.length?'搜到 '+results.length+' 只，点「添加」选一只：':'没有搜到「'+q+'」，换个代码或名称试试。只支持 A 股和场内 ETF。',results.length?'':'bad');
+      }).catch(function(e){if(seq===lookSeq){results=[];renderFound();say(m,e.message,'bad')}});
+    },now===true?0:300);                                                   // 边输边搜等 0.3 秒；回车或点按钮立刻搜
+  }
+
+  function add(code,btn){
+    var hit=results.filter(function(x){return x.code===code})[0],m=$('addMsg');
+    if(!hit||hit.added)return;                                              // 只能加搜到的；服务器端还会按代码再查一遍
+    if(btn)btn.disabled=true;say(m,'添加中…');
+    req('api/stocks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:code})}).then(function(r){
+      if(!r.ok)throw new Error(detail(r.json,'添加失败 '+r.status));
+      hit.added=true;renderFound();say(m,'已添加 '+r.json.name+'（'+code+'）','ok');
+      return load();
+    }).catch(function(e){say(m,e.message,'bad');if(btn)btn.disabled=false});
+  }
+
+  function del(code){
+    var s=stocks.filter(function(x){return x.code===code})[0];if(!s)return;
+    var label=s.name+'（'+s.code+'）',m=$('listMsg');
+    say(m,'');
+    if(!ask('删除股票 '+label+'？'))return;
+    req('api/stocks/'+encodeURIComponent(code),{method:'DELETE'}).then(function(r){
+      if(r.status===409){                                                  // 名下有交易记录：必须再确认一次
+        if(!ask(label+' 名下有 '+r.json.days+' 天、'+r.json.n_trades+' 笔交易记录。\n删除股票会同时永久删除这些记录和笔记，无法恢复。\n\n确定全部删除吗？'))return null;
+        return req('api/stocks/'+encodeURIComponent(code)+'?with_records=true',{method:'DELETE'});
+      }
+      return r;
+    }).then(function(r){
+      if(r===null)return say(m,'已取消，没有删除。');
+      if(!r.ok&&r.status!==404)throw new Error(detail(r.json,'删除失败 '+r.status));
+      say(m,'已删除 '+label,'ok');return load();
+    }).catch(function(e){say(m,e.message,'bad')});
+  }
+
+  $('q').addEventListener('input',search);
+  $('q').addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.isComposing){e.preventDefault();search(true)}});   // 输入法选字时的回车不算
+  $('go').addEventListener('click',function(){search(true);$('q').focus()});
+  $('found').addEventListener('click',function(e){var b=e.target.closest('.pick');if(b)add(b.getAttribute('data-code'),b)});
+  $('list').addEventListener('click',function(e){
+    var b=e.target.closest('.del');if(!b)return;
+    del(b.closest('tr').getAttribute('data-code'));
+  });
+  load();
+})();
+</script>
+</body>
+</html>

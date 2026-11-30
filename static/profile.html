@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>个人信息</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%231f6f6b'/%3E%3Cstop offset='1' stop-color='%230f4a47'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='15' fill='url(%23g)'/%3E%3Cpath d='M18 18h28v7.5H36V47h-8V25.5H18z' fill='%23fff'/%3E%3C/svg%3E">
+<script src="nav.js"></script>
+<style>
+:root{
+  --bg:#f6f5f1;--surface:#fff;--ink:#1d1f24;--ink2:#5b616b;--line:#e4e2db;
+  --accent:#1f6f6b;--accent-bg:#e3f0ee;
+  --ok:#1f7a4d;--ok-bg:#e2f2e8;--warn:#9a6410;--warn-bg:#faefd9;--bad:#b3362d;--bad-bg:#fae4e1;
+  --shadow:0 1px 2px rgba(30,32,36,.05),0 8px 24px rgba(30,32,36,.06);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#15171a;--surface:#1e2125;--ink:#ecebe6;--ink2:#a2a7ae;--line:#32363c;
+    --accent:#5fc2bb;--accent-bg:#203836;
+    --ok:#6ccb94;--ok-bg:#1d3326;--warn:#e0b45c;--warn-bg:#3a2f18;--bad:#f08a80;--bad-bg:#3b2220;
+    --shadow:none;
+  }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+a{color:var(--accent)}
+.wrap{max-width:1760px;margin:0 auto;padding:28px 32px 56px}
+@media (max-width:760px){.wrap{padding:20px 14px 40px}}
+h1{font-size:26px;margin:0 0 4px;font-weight:650}
+.sub{color:var(--ink2);margin:0 0 16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:22px;box-shadow:var(--shadow)}
+.two{display:grid;grid-template-columns:minmax(300px,1fr) minmax(0,2.4fr);gap:20px;align-items:start}
+.two .row{grid-template-columns:1fr}
+@media (max-width:1100px){.two{grid-template-columns:minmax(0,1fr)}}
+.two>.card{min-width:0}
+.card h2{font-size:18px;margin:0 0 12px;font-weight:650}
+.card h2 small{font-weight:400;font-size:12px;color:var(--ink2);margin-left:8px}
+.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (max-width:560px){.row{grid-template-columns:1fr}}
+label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--ink2)}
+input[type=text]{width:100%;font:inherit;font-size:14px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
+input:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.btn{font:inherit;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:10px;padding:9px 16px;cursor:pointer;transition:border-color .15s,background .15s}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--surface);font-weight:600}
+.btn.danger{color:var(--bad)}
+.btn.sm{padding:4px 10px}
+.row2{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.hint{font-size:12px;color:var(--ink2)}
+.msg.ok{color:var(--ok)}.msg.bad{color:var(--bad)}
+.card{max-width:560px}
+.card+.card{margin-top:20px}
+input[type=text],input[type=email],input[type=tel]{width:100%;font:inherit;font-size:14px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
+input[readonly]{color:var(--ink2);cursor:default}
+form label{margin-bottom:14px}
+.msg{min-height:20px;margin:0 0 10px;font-size:14px}
+.avrow{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-bottom:20px}
+.av{width:88px;height:88px;flex:none;border-radius:50%;display:grid;place-items:center;overflow:hidden;background:var(--accent-bg);color:var(--accent);font-size:34px;font-weight:700;border:1px solid var(--line)}
+.av img{width:100%;height:100%;object-fit:cover;display:block}
+.avbtns{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.opt{font-weight:400}
+.linkrow{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+a.btn{text-decoration:none;display:inline-block}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>个人信息</h1>
+  <p class="sub">头像、昵称和联系方式都可以自己改。用户名是登录用的，不能改。</p>
+
+  <div class="card">
+    <h2>我的资料</h2>
+    <div class="avrow">
+      <div class="av" id="av" aria-label="当前头像"></div>
+      <div>
+        <div class="avbtns">
+          <button class="btn" id="pick" type="button">上传头像</button>
+          <button class="btn danger" id="rm" type="button" hidden>移除头像</button>
+        </div>
+        <div class="hint">PNG、JPG 或 WebP 图片。会自动裁成正方形并缩小到 256×256 再上传。</div>
+        <input type="file" id="file" accept="image/png,image/jpeg,image/webp" hidden>
+      </div>
+    </div>
+    <p class="msg" id="avmsg" role="status"></p>
+    <form id="f" novalidate>
+      <label>用户名（登录用，不能改）<input type="text" id="user" readonly tabindex="-1"></label>
+      <label><span>昵称 <span class="opt">（选填，最多 20 个字；填了账号菜单上就显示昵称）</span></span><input type="text" id="nickname" maxlength="20" autocomplete="nickname"></label>
+      <label><span>邮箱 <span class="opt">（选填）</span></span><input type="email" id="email" maxlength="100" autocomplete="email"></label>
+      <label><span>电话 <span class="opt">（选填）</span></span><input type="tel" id="phone" maxlength="20" autocomplete="tel"></label>
+      <p class="msg" id="msg" role="alert"></p>
+      <button class="btn primary" id="go" type="submit">保存</button>
+    </form>
+    <p class="hint" style="margin:16px 0 0">邮箱和电话只有管理员在用户管理里能看到，方便有事联系你；其他用户看不到你的任何资料。<span id="since"></span></p>
+  </div>
+
+  <div class="card">
+    <div class="linkrow">
+      <div><h2 style="margin:0 0 4px">登录密码</h2><div class="hint">改密码后，其他设备上的登录会全部退出。</div></div>
+      <a class="btn" href="password.html">修改密码</a>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  var SIZE=256,P=null;
+  function say(id,t,kind){var m=$(id);m.textContent=t||'';m.className='msg'+(kind?' '+kind:'')}
+  function req(url,opt){
+    opt=Object.assign({credentials:'same-origin'},opt||{});
+    return fetch(url,opt).then(function(r){return r.text().then(function(t){var j=null;try{j=t?JSON.parse(t):null}catch(e){}return {status:r.status,ok:r.ok,json:j}})});
+  }
+  function detail(r,fallback){return r.json&&typeof r.json.detail==='string'?r.json.detail:fallback+'（'+r.status+'）'}
+  function json(method,url,body){return req(url,{method:method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})})}
+
+  function show(p,fill){
+    P=p;
+    var av=$('av'),nm=p.nickname||p.user;
+    if(p.avatar){av.innerHTML='<img alt="" src="api/avatar?v='+encodeURIComponent(p.avatar)+'">'}else{av.textContent=nm.charAt(0).toUpperCase()}
+    $('rm').hidden=!p.avatar;$('pick').textContent=p.avatar?'更换头像':'上传头像';
+    if(fill){$('user').value=p.user;$('nickname').value=p.nickname;$('email').value=p.email;$('phone').value=p.phone}
+    $('since').textContent=' 账号创建于 '+String(p.created_at).slice(0,10)+'。';
+    if(window.T0Nav&&window.T0Nav.refresh)window.T0Nav.refresh();          // 菜单左下角跟着更新
+  }
+
+  req('api/profile').then(function(r){if(!r.ok)throw new Error(detail(r,'加载失败'));show(r.json,true)})
+    .catch(function(e){say('msg',e.message,'bad')});
+
+  $('f').addEventListener('submit',function(e){
+    e.preventDefault();
+    var nick=$('nickname').value.trim(),email=$('email').value.trim(),phone=$('phone').value.trim();
+    if(email&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){say('msg','邮箱格式不对（不想填可以留空）。','bad');return $('email').focus()}
+    if(phone&&!/^\+?[0-9][0-9 -]{4,18}[0-9]$/.test(phone)){say('msg','电话格式不对（不想填可以留空）。','bad');return $('phone').focus()}
+    $('go').disabled=true;say('msg','保存中…');
+    json('PUT','api/profile',{nickname:nick,email:email,phone:phone}).then(function(r){
+      if(!r.ok)throw new Error(detail(r,'保存失败'));
+      show(r.json,true);say('msg','已保存。','ok');
+    }).catch(function(e){say('msg',e.message,'bad')}).then(function(){$('go').disabled=false});
+  });
+
+  /* 头像：在浏览器里先居中裁成正方形、缩到 256×256、转成 JPEG，再上传（原图再大也只传几十 KB） */
+  function shrink(file){
+    return new Promise(function(ok,fail){
+      if(!/^image\/(png|jpeg|webp)$/.test(file.type))return fail(new Error('请选 PNG、JPG 或 WebP 图片。'));
+      if(file.size>20*1024*1024)return fail(new Error('图片太大了（超过 20MB），换一张小一点的。'));
+      var url=URL.createObjectURL(file),img=new Image();
+      img.onload=function(){
+        try{
+          var s=Math.min(img.naturalWidth,img.naturalHeight);
+          if(!s)throw new Error('empty');
+          var c=document.createElement('canvas');c.width=c.height=SIZE;
+          var g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,SIZE,SIZE);           // 透明底的 PNG 转 JPEG 时铺白底
+          g.drawImage(img,(img.naturalWidth-s)/2,(img.naturalHeight-s)/2,s,s,0,0,SIZE,SIZE);
+          ok(c.toDataURL('image/jpeg',0.86));
+        }catch(e){fail(new Error('这张图片处理不了，换一张试试。'))}
+        URL.revokeObjectURL(url);
+      };
+      img.onerror=function(){URL.revokeObjectURL(url);fail(new Error('这张图片打不开，换一张试试。'))};
+      img.src=url;
+    });
+  }
+  $('pick').addEventListener('click',function(){$('file').click()});
+  $('file').addEventListener('change',function(){
+    var f=this.files&&this.files[0];this.value='';
+    if(!f)return;
+    say('avmsg','处理中…');$('pick').disabled=true;
+    shrink(f).then(function(data){return json('POST','api/profile/avatar',{data:data})}).then(function(r){
+      if(!r.ok)throw new Error(detail(r,'上传失败'));
+      show(r.json,false);say('avmsg','头像已更新。','ok');
+    }).catch(function(e){say('avmsg',e.message,'bad')}).then(function(){$('pick').disabled=false});
+  });
+  $('rm').addEventListener('click',function(){
+    var yes;try{yes=confirm('移除头像？之后显示名字的第一个字。')}catch(e){yes=false}
+    if(!yes)return;
+    req('api/profile/avatar',{method:'DELETE'}).then(function(r){
+      if(!r.ok)throw new Error(detail(r,'移除失败'));
+      show(r.json,false);say('avmsg','头像已移除。','ok');
+    }).catch(function(e){say('avmsg',e.message,'bad')});
+  });
+})();
+</script>
+</body>
+</html>
