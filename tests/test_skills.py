@@ -103,7 +103,8 @@ def test_skill_named_by_the_user_is_put_in_the_prompt_and_traced(monkeypatch):
     sys = m.seen[0]["messages"][0]["content"]
     assert "用户为这个问题指定了技能「演示技能」" in sys and "第一条规则：只说 A。" in sys and "这里没有真数据" in sys
     assert "现在可用的技能" not in sys                                                               # 点名了就不再给目录
-    assert ev[0] == {"type": "trace", "kind": "skill", "label": "用了技能：演示技能", "skill": "demo-skill", "ms": 0}
+    assert {k: ev[0][k] for k in ("type", "kind", "label", "skill", "ms")} == {"type": "trace", "kind": "skill", "label": "用了技能：演示技能", "skill": "demo-skill", "ms": 0}
+    assert "第一条规则：只说 A。" in ev[0]["result"]                                                 # 执行过程里能看到当时用的技能正文
 
 
 def test_default_rule_still_forbids_trade_calls_and_skills_are_the_only_exception():

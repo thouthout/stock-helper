@@ -447,3 +447,27 @@ def test_trace_is_streamed_stored_with_the_answer_and_returned_with_the_session(
     monkeypatch.setattr(agent, "_post", sent)
     chat("接着问", ev[0]["id"])
     assert "volume_state" not in json.dumps(sent.seen[0]["messages"], ensure_ascii=False)                       # 存下来的过程只给人看，不带回给模型
+
+
+def test_trace_keeps_the_models_thinking_interim_words_and_token_counts_but_never_sends_them_back(monkeypatch):
+    pre = json.loads(wants(("echo", {})))
+    pre["choices"][0]["message"]["content"] = "我先查一下"
+    m, ev = Model(json.dumps(pre), said("查到了")), []
+    monkeypatch.setattr(agent, "_post", m)
+    agent.run(ASK, echo_tools(), ev.append)
+    first, last = [e for e in ev if e["type"] == "trace" and e["kind"] == "model"]
+    assert first["thinking"] == "thinking" and first["said"] == "我先查一下" and first["wants"] == ["echo"]
+    assert (first["tokens_in"], first["tokens_out"]) == (1, 1)
+    assert last["label"] == "模型写回答" and last["thinking"] == "thinking" and "said" not in last and "wants" not in last
+    sent = json.dumps(m.seen[1]["messages"], ensure_ascii=False)
+    assert "_thinking" not in sent and "_usage" not in sent and "reasoning" not in sent           # 思考过程只留给人看
+
+
+def test_long_thinking_is_shortened_in_the_trace(monkeypatch):
+    lines = sse(said("好"))
+    lines[1] = "data: " + json.dumps({"choices": [{"index": 0, "delta": {"content": "", "reasoning_content": "想" * 20000}}]})
+    ev = []
+    monkeypatch.setattr(agent, "_post", lambda url, headers, body: lines)
+    agent.run(ASK, {}, ev.append)
+    t = next(e for e in ev if e["type"] == "trace")
+    assert len(t["thinking"]) <= agent.TRACE_THINK_CHARS + 20 and t["thinking"].endswith("…（后面的省略了）")

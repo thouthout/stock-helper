@@ -42,6 +42,7 @@ MAX_STEPS = 6                    # 一次提问最多几轮模型调用
 MAX_CALLS = 8                    # 一次提问最多几次工具调用
 MAX_RESULT_CHARS = 6000          # 单个工具结果给模型看的上限
 TRACE_RESULT_CHARS = 3000        # 执行过程里每一步留给用户核对的结果上限（存库用，比给模型的短）
+TRACE_THINK_CHARS = 8000         # 执行过程里每一轮思考过程、技能正文留多少字
 MAX_HISTORY = 20                 # 带给模型的历史消息条数上限
 MAX_MESSAGE_CHARS = 4000         # 单条消息的字数上限
 CN = ZoneInfo("Asia/Shanghai")
@@ -135,13 +136,15 @@ def _post(url: str, headers: dict[str, str], body: bytes) -> Iterator[str]:
 def _chat(messages: list[dict[str, Any]], tools: dict[str, Tool], allow_tools: bool, vision: bool = False,
           on_text: Callable[[str], None] | None = None) -> dict[str, Any]:
     """调一次模型，流式接收：正文每到一段就交给 on_text（页面逐字显示用），工具调用的名字和参数是一片一片来的，这里拼完整。
-    返回拼好的一条 assistant 消息 {"content": 全文, "tool_calls": [...] 或没有}。模型的"思考过程"（reasoning_content）不显示也不保留。"""
+    返回拼好的一条 assistant 消息 {"content": 全文, "tool_calls": [...] 或没有}。
+    另带两项只给「执行过程」用、不会发回给模型的：_thinking 是模型的思考过程（reasoning_content，带思考的模型才有），_usage 是这一轮用了多少字。"""
     payload: dict[str, Any] = {"model": model_name(vision), "messages": messages, "temperature": 0.2, "max_tokens": 3000,
                                "stream": True, "stream_options": {"include_usage": True}}
     if tools and allow_tools:
         payload["tools"] = [{"type": "function", "function": {"name": n, "description": t.description, "parameters": t.parameters}}
                             for n, t in tools.items()]
     text: list[str] = []
+    think: list[str] = []
     calls: dict[int, dict[str, Any]] = {}
     usage: dict[str, Any] = {}
     seen = False
@@ -160,6 +163,9 @@ def _chat(messages: list[dict[str, Any]], tools: dict[str, Tool], allow_tools: b
             for ch in chunk.get("choices") or []:
                 seen = True
                 delta = ch.get("delta") or {}
+                rp = delta.get("reasoning_content")
+                if isinstance(rp, str) and rp:
+                    think.append(rp)
                 piece = delta.get("content")
                 if isinstance(piece, str) and piece:
                     text.append(piece)
@@ -184,7 +190,7 @@ def _chat(messages: list[dict[str, Any]], tools: dict[str, Tool], allow_tools: b
     if not seen:
         raise AgentError("模型服务返回的格式不对，稍后再试")
     log.info("agent model=%s in=%s out=%s", model_name(vision), usage.get("prompt_tokens"), usage.get("completion_tokens"))      # 只记用量，不记内容
-    msg: dict[str, Any] = {"content": "".join(text)}
+    msg: dict[str, Any] = {"content": "".join(text), "_thinking": "".join(think), "_usage": usage if isinstance(usage, dict) else {}}
     if calls:
         msg["tool_calls"] = [{"id": c["id"] or f"call_{i}", "type": "function", "function": {"name": c["name"], "arguments": c["arguments"]}}
                              for i, c in sorted(calls.items())]
@@ -210,6 +216,10 @@ def _run_tool(tools: dict[str, Tool], name: str, raw_args: Any) -> str:
     if len(out) > cap:
         out = out[:cap] + "…（结果太长，后面的截掉了）"
     return out
+
+
+def _cut(s: str, n: int) -> str:
+    return s if len(s) <= n else s[:n] + "…（后面的省略了）"
 
 
 def _trace_args(raw: Any) -> Any:
@@ -254,7 +264,8 @@ def run(history: list[Any], tools: dict[str, Tool], emit: Callable[[dict[str, An
     vision = any("image" in m for m in hist)      # 带了图就全程用看得懂图的模型
     messages: list[dict[str, Any]] = [{"role": "system", "content": SYSTEM.format(now=stamp) + _skill_prompt(catalog, skill)}] + [_wire(m) for m in hist]
     if skill:
-        emit({"type": "trace", "kind": "skill", "label": "用了技能：" + (skill.get("title") or skill["name"]), "skill": skill["name"], "ms": 0})
+        emit({"type": "trace", "kind": "skill", "label": "用了技能：" + (skill.get("title") or skill["name"]), "skill": skill["name"], "ms": 0,
+              "result": _cut(skill["body"], TRACE_THINK_CHARS)})
     calls = 0
     for step in range(MAX_STEPS):
         last = step == MAX_STEPS - 1 or calls >= MAX_CALLS
@@ -262,7 +273,17 @@ def run(history: list[Any], tools: dict[str, Tool], emit: Callable[[dict[str, An
         t0 = time.monotonic()
         msg = _chat(messages, tools, allow_tools=not last, vision=vision, on_text=lambda t: emit({"type": "delta", "text": t}))
         wanted = msg.get("tool_calls") if not last else None
-        emit({"type": "trace", "kind": "model", "label": "模型决定去取数据" if wanted else "模型写回答", "ms": int((time.monotonic() - t0) * 1000)})
+        step_ev: dict[str, Any] = {"type": "trace", "kind": "model", "label": "模型决定去取数据" if wanted else "模型写回答", "ms": int((time.monotonic() - t0) * 1000)}
+        if msg.get("_thinking"):                  # 思考过程：模型自己的推理草稿，原样留给用户看
+            step_ev["thinking"] = _cut(msg["_thinking"], TRACE_THINK_CHARS)
+        if wanted and isinstance(wanted, list):
+            step_ev["wants"] = [str(((tc.get("function") or {}) if isinstance(tc, dict) else {}).get("name") or "")[:60] for tc in wanted][:MAX_CALLS]
+            if (msg.get("content") or "").strip():                 # 决定调工具之前先说的过渡话（页面上已经撤回了，这里留个底）
+                step_ev["said"] = _cut(msg["content"].strip(), 1000)
+        u = msg.get("_usage") or {}
+        if isinstance(u.get("prompt_tokens"), int) and isinstance(u.get("completion_tokens"), int):
+            step_ev["tokens_in"], step_ev["tokens_out"] = u["prompt_tokens"], u["completion_tokens"]
+        emit(step_ev)
         if not wanted:
             text = msg.get("content")
             if not isinstance(text, str) or not text.strip():

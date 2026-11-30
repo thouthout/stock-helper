@@ -95,7 +95,11 @@ body{overflow:hidden}
 .trace li{margin:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;line-height:1.6}
 .trace li .n{flex:none;width:18px;height:18px;border-radius:50%;display:inline-grid;place-items:center;font-size:11px;background:var(--accent-bg);color:var(--accent);font-weight:700;align-self:center}
 .trace li b{color:var(--ink);font-weight:600}.trace li .ms{font-variant-numeric:tabular-nums}
-.trace li.mdl{color:var(--ink2);padding-left:28px}
+.trace li.mdl{color:var(--ink2);padding-left:28px}.trace li.mdl details,.trace li.skl details{padding-left:0}
+.trace pre.think{white-space:pre-wrap;font-family:inherit;font-size:12.5px;line-height:1.7;color:var(--ink2)}
+.trace li.all{justify-content:space-between;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.trace li.all button{font:inherit;font-size:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:2px 10px;cursor:pointer}
+.trace li.all button:hover{border-color:var(--accent);color:var(--accent)}
 .trace li .bad{color:var(--bad);font-weight:600}
 .trace li details{flex:0 0 100%;padding-left:28px}
 .trace li details summary{cursor:pointer;color:var(--accent);width:max-content}
@@ -249,6 +253,7 @@ body{overflow:hidden}
     if(a==null)return '';if(typeof a!=='object')return String(a);
     return Object.keys(a).map(function(k){return (ARG[k]||k)+' '+String(a[k])}).join('，');
   }
+  function fmtN(n){return Number(n).toLocaleString('zh-CN')}
   function pretty(s){try{return JSON.stringify(JSON.parse(s),null,1)}catch(e){return String(s)}}
   function traceHtml(tr,i){
     if(!Array.isArray(tr)||!tr.length)return '';
@@ -256,12 +261,17 @@ body{overflow:hidden}
     var used=[];tr.forEach(function(s){var n=s.kind==='skill'?s.skill:(s.kind==='tool'&&s.tool==='load_skill'&&s.ok!==false&&s.args?s.args.name:null);if(n&&used.indexOf(skTitle(n))<0)used.push(skTitle(n))});
     var tools=tr.filter(function(s){return s.kind==='tool'}),total=tr.reduce(function(a,s){return a+(+s.ms||0)},0),n=0;
     var items=tr.map(function(s,j){
-      if(s.kind==='skill')return '<li class="skl">'+esc(s.label||'用了技能')+'</li>';
-      if(s.kind!=='tool')return '<li class="mdl">'+esc(s.label||'模型')+'<span class="ms">'+secs(+s.ms||0)+'</span></li>';
-      n++;var key=i+':'+j,a=argText(s.args);
+      var key=i+':'+j,box=function(k,title,text,cls){return text?'<details data-tk="'+key+k+'"'+(openT[key+k]?' open':'')+'><summary>'+title+'</summary><pre'+(cls?' class="'+cls+'"':'')+'>'+esc(text)+'</pre></details>':''};
+      if(s.kind==='skill')return '<li class="skl">'+esc(s.label||'用了技能')+box('s','看技能正文（助手照着它回答）',s.result)+'</li>';
+      if(s.kind!=='tool')return '<li class="mdl"><b>'+esc(s.label||'模型')+'</b><span class="ms">'+secs(+s.ms||0)+'</span>'+
+        (s.tokens_in!=null?'<span>读入 '+fmtN(s.tokens_in)+' 字，写出 '+fmtN(s.tokens_out)+' 字（token）</span>':'')+
+        (s.wants&&s.wants.length?'<span>决定调用：'+esc(s.wants.join('、'))+'</span>':'')+
+        box('t','看思考过程',s.thinking,'think')+box('p','它调工具前先说的话（页面上没显示）',s.said)+'</li>';
+      n++;var a=argText(s.args);
       return '<li><span class="n">'+n+'</span><b>'+esc(s.label||s.tool||'工具')+'</b>'+(a?'<span>'+esc(a)+'</span>':'')+'<span class="ms">'+secs(+s.ms||0)+'</span>'+(s.ok===false?'<span class="bad">出错了</span>':'')+
         '<details data-tk="'+key+'"'+(openT[key]?' open':'')+'><summary>看返回的数据</summary><pre>'+esc(pretty(s.result||''))+'</pre></details></li>';
     }).join('');
+    items='<li class="all"><button type="button" data-all="'+i+'">全部展开 / 收起</button><span>思考过程是模型自己的推理草稿，可能有错；以工具返回的数据为准。</span></li>'+items;
     return '<details class="trace" data-tk="'+i+'"'+(openT[i]?' open':'')+'><summary>执行过程 · '+(used.length?'技能：'+esc(used.join('、'))+' · ':'')+(tools.length?'调了 '+tools.length+' 个工具':'没有调工具')+' · 共 '+secs(total)+'</summary><ol>'+items+'</ol></details>';
   }
   function render(steps,live){
@@ -280,6 +290,9 @@ body{overflow:hidden}
     if(!msgs.length&&!steps&&!live)sc.scrollTop=0;else if(!live||near||stick){sc.scrollTop=sc.scrollHeight;stick=false}
   }
   var stick=false;
+  /* 「全部展开 / 收起」：把这条回答的执行过程里每一层都打开或合上 */
+  $('chat').addEventListener('click',function(e){var b=e.target.closest('[data-all]');if(!b)return;var d=b.closest('.trace'),inner=[].slice.call(d.querySelectorAll('li details'));
+    var open=!inner.every(function(x){return x.open});inner.forEach(function(x){x.open=open;openT[x.getAttribute('data-tk')]=open})});
   /* 记住哪些「执行过程」是展开的：页面每出一段字都会整块重画，不记的话展开的会自己合上。toggle 事件不冒泡，所以用捕获 */
   $('chat').addEventListener('toggle',function(e){var k=e.target&&e.target.getAttribute&&e.target.getAttribute('data-tk');if(k!=null)openT[k]=e.target.open},true);
   function setBusy(b){busy=b;$('send').disabled=b;$('q').disabled=b;$('clip').disabled=b;$('new').disabled=b;$('new2').disabled=b;if(!b)$('q').focus()}
