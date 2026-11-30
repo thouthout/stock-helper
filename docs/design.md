@@ -59,7 +59,10 @@
 | POST | `/password` | 自己改密码 `{old_password, new_password}`：旧密码要对（输错计入登录失败次数），当前浏览器保持登录，其他设备全部退出。页面 `password.html`，入口在个人信息页里 |
 | POST | `/register` | 申请账号（JSON：`username`、`password`，选填 `note`、`email`、`phone`）→ 待审批；免登录 |
 | GET | `/holdings` | 我的持仓：当前持有的股票（持股数、成本价）和账户现金 |
-| POST | `/agent/chat` | 【管理员】AI 助手：`{messages: [{role: user\|assistant, content}]}` → 一行一个 JSON 流式返回（`step` 进度 / `answer` 回答 / `error` / `ping` 保活）。模型走通义千问（`T0_AGENT_MODEL`，默认 `qwen-plus`），循环在 `app/agent.py`，6 个只读工具在 `app/agent_tools.py`（持仓、行情、K 线指标、大盘成交额、做T统计、搜股票）。每账号每小时 30 次；对话不存库 |
+| POST | `/agent/chat` | 【管理员】AI 助手：`{message, session_id?, image?}`（不传 `session_id` = 新建会话；`image` 是 data URL，≤180KB）→ 一行一个 JSON 流式返回：`session` 会话编号和标题 / `step` 进度 / `delta` 回答的一小段（逐字显示用）/ `reset` 作废刚才的几段 / `answer` 完整回答 / `error` / `ping` 保活。上文以库里存的为准（`chat_session` / `chat_message`，迁移 010、011），页面只传新问题。循环在 `app/agent.py`（通义千问，流式调用），6 个只读工具在 `app/agent_tools.py`（持仓、行情、K 线指标、大盘成交额、做T统计、搜股票），指标的 Python 版在 `app/indicators.py`（和 `static/indicators.js` 逐数比对）。每账号每小时 30 次、最多留 200 个会话（置顶的不清） |
+| GET / DELETE | `/agent/sessions`、`/agent/sessions/{id}` | 【管理员】自己的历史会话列表（置顶的在前）、某个会话的全部消息、删除会话（消息级联删除）；别人的会话一律 404 |
+| PUT | `/agent/sessions/{id}/pin` | 【管理员】置顶 / 取消置顶：`{pinned: bool}` |
+| GET | `/agent/sessions/{id}/messages/{mid}/image` | 【管理员】某条消息带的图片。历史里有图片时整轮改用视觉模型，只带最近 2 张 |
 | POST | `/holdings/recognize` | 【管理员】截图识别持仓：`{data: data URL}`（≤180KB，页面先缩图）→ 通义千问视觉模型抄出每行的名称 / 代码 / 持股数 / 成本价，没代码的按名称搜；只返回不写库，核对后走 `/holdings/apply`（`source: ocr`）。每账号每小时 10 次。需要 `.env` 里有 `DASHSCOPE_API_KEY`（可选 `T0_VISION_MODEL`，默认 `qwen3-vl-plus`），见 `app/vision.py` |
 | POST | `/holdings/apply` | 写持仓的唯一入口，手动录入 / 文件导入 / 图片识别共用：`{mode: merge\|replace, source: manual\|import\|ocr, dry_run, items:[{code, shares, cost_price}]}`。逐行校验（`app/holdings.py`）+ 到行情里确认代码并取名称，有一行不对整批不写；`dry_run` 只返回每行结果，给导入和识别做预览 |
 | GET | `/holdings/quotes` | 持仓里所有股票的行情，一个上游请求取回（`quotes.get_quotes`） |

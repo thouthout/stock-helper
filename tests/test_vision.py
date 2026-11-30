@@ -19,7 +19,7 @@ def reply(items):
 
 
 @pytest.fixture(autouse=True)
-def clean(monkeypatch):
+def vision_env(monkeypatch):          # 不能叫 clean：会盖掉 conftest 里同名的复位逻辑
     from app import main
 
     main._recog_hits.clear()

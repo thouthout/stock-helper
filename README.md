@@ -84,8 +84,9 @@ DATABASE_URL=postgresql://localhost/stock_helper .venv/bin/python -m app.users a
 
 | 变量 | 作用 |
 |---|---|
-| `DASHSCOPE_API_KEY` | 通义千问的密钥。配了才能用持仓截图识别，不配其他功能照常 |
-| `T0_VISION_MODEL` | 截图识别用的模型，默认 `qwen3-vl-plus` |
+| `DASHSCOPE_API_KEY` | 通义千问的密钥。配了才能用持仓截图识别和 AI 助手，不配其他功能照常 |
+| `T0_VISION_MODEL` | 截图识别、以及 AI 助手对话里带图片时用的模型，默认 `qwen3-vl-plus` |
+| `T0_AGENT_MODEL` | AI 助手对话用的模型，默认 `qwen-plus` |
 | `T0_ADMIN` | 默认管理员的账号名，默认 `admin`。一个可用的管理员都没有时，启动会把这个账号设回管理员 |
 | `T0_DOCS=1` | 打开 `/docs` 接口文档页 |
 
