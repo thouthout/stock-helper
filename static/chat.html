@@ -85,6 +85,21 @@ body{overflow:hidden}
 .m.bot .tx{flex:1;min-width:0;padding-top:2px}
 .m.bot p{margin:0 0 10px}.m.bot p:last-child,.m.bot ul:last-child{margin-bottom:0}
 .m.bot ul{margin:0 0 10px;padding-left:22px}.m.bot li{margin:4px 0}
+/* 回答下面的「执行过程」：默认收起，点开看这次回答调了哪些工具、参数、耗时，再点一层看工具返回的原始数据 */
+.trace{margin-top:10px;font-size:12px;color:var(--ink2)}
+.trace>summary{cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:3px 11px;border:1px solid var(--line);border-radius:999px;background:var(--surface);list-style:none;user-select:none}
+.trace>summary::-webkit-details-marker{display:none}
+.trace>summary::before{content:"▸";font-size:10px;transition:transform .15s}.trace[open]>summary::before{transform:rotate(90deg)}
+.trace>summary:hover{border-color:var(--accent);color:var(--accent)}
+.trace ol{list-style:none;margin:8px 0 0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);display:grid;gap:6px}
+.trace li{margin:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;line-height:1.6}
+.trace li .n{flex:none;width:18px;height:18px;border-radius:50%;display:inline-grid;place-items:center;font-size:11px;background:var(--accent-bg);color:var(--accent);font-weight:700;align-self:center}
+.trace li b{color:var(--ink);font-weight:600}.trace li .ms{font-variant-numeric:tabular-nums}
+.trace li.mdl{color:var(--ink2);padding-left:28px}
+.trace li .bad{color:var(--bad);font-weight:600}
+.trace li details{flex:0 0 100%;padding-left:28px}
+.trace li details summary{cursor:pointer;color:var(--accent);width:max-content}
+.trace pre{margin:6px 0 2px;padding:10px;border-radius:8px;background:var(--bg);color:var(--ink);font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto}
 .m.bot.live .tx>:last-child::after{content:"";display:inline-block;width:7px;height:1.05em;margin-left:3px;vertical-align:-3px;border-radius:2px;background:var(--accent);animation:blink 1s steps(2,start) infinite}
 @keyframes blink{to{visibility:hidden}}
 @media (prefers-reduced-motion:reduce){.m.bot.live .tx>:last-child::after{animation:none}}
@@ -207,11 +222,30 @@ body{overflow:hidden}
     var c=sessions.filter(function(s){return s.id===cur})[0];
     $('title').textContent=c?c.title:'新会话';
   }
+  /* 执行过程：trace 是这次回答每一步的记录（模型想了多久；调了哪个工具、参数、耗时、成没成、返回了什么）。旧的回答没有这一项，就不显示 */
+  var ARG={code:'代码',period:'周期',days:'天数',keyword:'关键词',date:'日期',how_heard:'怎么听说的'},openT={};
+  function secs(ms){return (ms/1000).toFixed(ms<10000?1:0)+' 秒'}
+  function argText(a){
+    if(a==null)return '';if(typeof a!=='object')return String(a);
+    return Object.keys(a).map(function(k){return (ARG[k]||k)+' '+String(a[k])}).join('，');
+  }
+  function pretty(s){try{return JSON.stringify(JSON.parse(s),null,1)}catch(e){return String(s)}}
+  function traceHtml(tr,i){
+    if(!Array.isArray(tr)||!tr.length)return '';
+    var tools=tr.filter(function(s){return s.kind==='tool'}),total=tr.reduce(function(a,s){return a+(+s.ms||0)},0),n=0;
+    var items=tr.map(function(s,j){
+      if(s.kind!=='tool')return '<li class="mdl">'+esc(s.label||'模型')+'<span class="ms">'+secs(+s.ms||0)+'</span></li>';
+      n++;var key=i+':'+j,a=argText(s.args);
+      return '<li><span class="n">'+n+'</span><b>'+esc(s.label||s.tool||'工具')+'</b>'+(a?'<span>'+esc(a)+'</span>':'')+'<span class="ms">'+secs(+s.ms||0)+'</span>'+(s.ok===false?'<span class="bad">出错了</span>':'')+
+        '<details data-tk="'+key+'"'+(openT[key]?' open':'')+'><summary>看返回的数据</summary><pre>'+esc(pretty(s.result||''))+'</pre></details></li>';
+    }).join('');
+    return '<details class="trace" data-tk="'+i+'"'+(openT[i]?' open':'')+'><summary>执行过程 · '+(tools.length?'调了 '+tools.length+' 个工具':'没有调工具')+' · 共 '+secs(total)+'</summary><ol>'+items+'</ol></details>';
+  }
   function render(steps,live){
-    var h=msgs.map(function(m){
+    var h=msgs.map(function(m,i){
       if(m.role==='user')return '<div class="m user">'+(m.img?'<img alt="你发的图片" src="'+esc(m.img)+'">':'')+esc(m.content)+'</div>';
       if(m.role==='error')return '<div class="m err">'+esc(m.content)+'</div>';
-      return '<div class="m bot"><span class="av">'+SPARK+'</span><div class="tx">'+fmt(m.content)+'</div></div>';
+      return '<div class="m bot"><span class="av">'+SPARK+'</span><div class="tx">'+fmt(m.content)+traceHtml(m.trace,i)+'</div></div>';
     }).join('');
     /* 回答正在出来：已经到的文字先显示，末尾带一个闪烁的光标；还没出字时显示进度标签 */
     if(live)h+='<div class="m bot live"><span class="av">'+SPARK+'</span><div class="tx">'+fmt(live)+'</div></div>';
@@ -223,6 +257,8 @@ body{overflow:hidden}
     if(!msgs.length&&!steps&&!live)sc.scrollTop=0;else if(!live||near||stick){sc.scrollTop=sc.scrollHeight;stick=false}
   }
   var stick=false;
+  /* 记住哪些「执行过程」是展开的：页面每出一段字都会整块重画，不记的话展开的会自己合上。toggle 事件不冒泡，所以用捕获 */
+  $('chat').addEventListener('toggle',function(e){var k=e.target&&e.target.getAttribute&&e.target.getAttribute('data-tk');if(k!=null)openT[k]=e.target.open},true);
   function setBusy(b){busy=b;$('send').disabled=b;$('q').disabled=b;$('clip').disabled=b;$('new').disabled=b;$('new2').disabled=b;if(!b)$('q').focus()}
   function drawer(on){$('app').classList.toggle('open',!!on)}
   function fail(text){msgs.push({role:'error',content:text});render()}
@@ -242,7 +278,7 @@ body{overflow:hidden}
       if(seq!==loadSeq)return;
       if(r.status===404){sessions=sessions.filter(function(x){return x.id!==id});fresh();return}
       if(!r.ok)return errText(r).then(function(t){throw new Error(t)});
-      return r.json().then(function(j){if(seq!==loadSeq)return;msgs=(j.messages||[]).map(function(m){return {role:m.role,content:m.content,img:m.has_image?'api/agent/sessions/'+id+'/messages/'+m.id+'/image':''}});render()});
+      return r.json().then(function(j){if(seq!==loadSeq)return;openT={};msgs=(j.messages||[]).map(function(m){return {role:m.role,content:m.content,trace:m.trace,img:m.has_image?'api/agent/sessions/'+id+'/messages/'+m.id+'/image':''}});render()});
     }).catch(function(e){if(seq===loadSeq){msgs=[];fail(e.message||'这个会话加载失败')}});
   }
   function fresh(){if(busy)return;loadSeq++;cur=null;msgs=[];remember();renderList();render();drawer(false);$('q').focus()}
@@ -337,7 +373,7 @@ body{overflow:hidden}
     text=(text||'').trim();var img=shotData;if((!text&&!img)||busy)return;
     msgs=msgs.filter(function(m){return m.role!=='error'});
     msgs.push({role:'user',content:text,img:img});$('q').value='';grow();clearShot();
-    var steps=['思考'],live='',mine=++loadSeq;setBusy(true);stick=true;render(steps);
+    var steps=['思考'],live='',trace=[],mine=++loadSeq;setBusy(true);stick=true;render(steps);
     api('api/agent/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({message:text},cur?{session_id:cur}:{},img?{image:img}:{}))}).then(function(r){
       if(r.status===404){cur=null;remember()}
       if(!r.ok)return errText(r).then(function(t){throw new Error(t)});
@@ -348,7 +384,8 @@ body{overflow:hidden}
         else if(ev.type==='step'){if(ev.label&&steps[steps.length-1]!==ev.label){steps.push(ev.label);if(!live)render(steps)}}
         else if(ev.type==='delta'){live+=String(ev.text||'');render(steps,live)}
         else if(ev.type==='reset'){live='';render(steps)}
-        else if(ev.type==='answer'){done=true;msgs.push({role:'assistant',content:String(ev.text||'')});render()}
+        else if(ev.type==='trace'){trace.push(ev)}
+        else if(ev.type==='answer'){done=true;msgs.push({role:'assistant',content:String(ev.text||''),trace:trace});render()}
         else if(ev.type==='error'){done=true;fail(ev.detail||'助手出错了，稍后再试')}
       }
       function pump(){

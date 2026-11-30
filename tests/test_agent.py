@@ -120,7 +120,7 @@ def test_text_said_before_a_tool_call_is_streamed_then_withdrawn(monkeypatch):
     ev = []
     monkeypatch.setattr(agent, "_post", Model(json.dumps(pre), said("查到了")))
     assert agent.run(ASK, echo_tools(), ev.append) == "查到了"
-    kinds = [(e["type"], e.get("text", "")) for e in ev if e["type"] != "step"]
+    kinds = [(e["type"], e.get("text", "")) for e in ev if e["type"] not in ("step", "trace")]
     assert kinds == [("delta", "我"), ("delta", "先查一下"), ("reset", ""), ("delta", "查"), ("delta", "到了")]
 
 
@@ -399,3 +399,48 @@ def test_pinned_sessions_come_first_survive_pruning_and_only_the_owner_can_pin(c
     d = events(chat("会话d"))[0]["id"]
     assert ids() == [a, d]                                                              # 置顶的 a 最旧也留着；没置顶的只留最新的
     assert client.put(f"/api/agent/sessions/{a}/pin", json={"pinned": False}, auth=ADMIN).json()["pinned"] is False and ids() == [d, a]
+
+
+# ---------------------------------------------------------------- 执行过程（trace）
+def test_run_reports_each_step_with_arguments_timing_and_result(monkeypatch):
+    ev = []
+    monkeypatch.setattr(agent, "_post", Model(wants(("echo", {"code": "300364"}), ("boom", {}), ("nope", {})), said("答案")))
+    assert agent.run(ASK, echo_tools(), ev.append) == "答案"
+    tr = [e for e in ev if e["type"] == "trace"]
+    assert [(t["kind"], t["label"]) for t in tr] == [("model", "模型决定去取数据"), ("tool", "回声"), ("tool", "会坏的"), ("tool", "nope"), ("model", "模型写回答")]
+    echo, boom, nope = tr[1], tr[2], tr[3]
+    assert echo["tool"] == "echo" and echo["args"] == {"code": "300364"} and echo["ok"] is True and json.loads(echo["result"]) == {"got": {"code": "300364"}}
+    assert boom["ok"] is False and "error" in json.loads(boom["result"]) and nope["ok"] is False                 # 出错和不存在的工具都如实记下来
+    assert all(isinstance(t["ms"], int) and t["ms"] >= 0 for t in tr)
+
+
+def test_trace_result_is_shortened_and_odd_arguments_are_kept_as_text(monkeypatch):
+    ev = []
+    big = {"big": Tool("大的", "返回很长的结果", {"type": "object", "properties": {}}, lambda a: {"x": "长" * 9000})}
+    raw = json.loads(wants(("big", {})))
+    raw["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"] = "不是 JSON"
+    monkeypatch.setattr(agent, "_post", Model(json.dumps(raw), said("好")))
+    agent.run(ASK, big, ev.append)
+    t = next(e for e in ev if e["type"] == "trace" and e["kind"] == "tool")
+    assert t["args"] == "不是 JSON" and t["ok"] is False
+    monkeypatch.setattr(agent, "_post", Model(wants(("big", {})), said("好")))
+    ev.clear(); agent.run(ASK, big, ev.append)
+    t = next(e for e in ev if e["type"] == "trace" and e["kind"] == "tool")
+    assert t["ok"] is True and len(t["result"]) <= agent.TRACE_RESULT_CHARS + 20 and t["result"].endswith("…（后面的省略了）")
+
+
+def test_trace_is_streamed_stored_with_the_answer_and_returned_with_the_session(client, chat, monkeypatch):
+    monkeypatch.setattr(agent, "_post", Model(wants(("get_market", {})), said("今天放量。")))
+    monkeypatch.setattr(market, "get_market", lambda: MARKET)
+    ev = events(chat("今天大盘怎么样"))
+    live = [e for e in ev if e["type"] == "trace"]
+    assert [(e["kind"], e["label"]) for e in live] == [("model", "模型决定去取数据"), ("tool", "看大盘成交额"), ("model", "模型写回答")]
+    got = client.get(f"/api/agent/sessions/{ev[0]['id']}", auth=ADMIN).json()["messages"]
+    assert got[0]["role"] == "user" and got[0]["trace"] is None                                                  # 问题没有执行过程
+    saved = got[1]["trace"]
+    assert [s["kind"] for s in saved] == ["model", "tool", "model"] and "type" not in saved[1]
+    assert saved[1]["tool"] == "get_market" and saved[1]["args"] == {} and saved[1]["ok"] is True and json.loads(saved[1]["result"])["volume_state"] == "放量"
+    sent = Model(said("第二答"))
+    monkeypatch.setattr(agent, "_post", sent)
+    chat("接着问", ev[0]["id"])
+    assert "volume_state" not in json.dumps(sent.seen[0]["messages"], ensure_ascii=False)                       # 存下来的过程只给人看，不带回给模型

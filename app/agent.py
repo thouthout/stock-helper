@@ -6,7 +6,8 @@
       history  [{"role": "user" | "assistant", "content": "..."}]   页面传来的对话，只有文字
       tools    {名字: Tool(说明, 参数 schema, 函数)}
       emit     往页面报进度的回调：{"type": "step", "tool": 名字, "label": 中文说明} 是走到哪一步了，
-               {"type": "delta", "text": 一小段} 是回答正在一段一段出来，{"type": "reset"} 是把刚才出来的那几段作废
+               {"type": "delta", "text": 一小段} 是回答正在一段一段出来，{"type": "reset"} 是把刚才出来的那几段作废，
+               {"type": "trace", ...} 是刚做完的一步的记录（模型想了多久；调了哪个工具、参数、耗时、成没成、返回了什么），给用户事后核对用
 
 接口：阿里云 DashScope 的 OpenAI 兼容模式（和截图识别同一个 Key）
 配置：DASHSCOPE_API_KEY 必填；T0_AGENT_MODEL 选填，默认 qwen-plus（2026-11-30 在服务器上实测支持工具调用）
@@ -22,6 +23,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -39,6 +41,7 @@ HTTP_TIMEOUT = 60.0
 MAX_STEPS = 6                    # 一次提问最多几轮模型调用
 MAX_CALLS = 8                    # 一次提问最多几次工具调用
 MAX_RESULT_CHARS = 6000          # 单个工具结果给模型看的上限
+TRACE_RESULT_CHARS = 3000        # 执行过程里每一步留给用户核对的结果上限（存库用，比给模型的短）
 MAX_HISTORY = 20                 # 带给模型的历史消息条数上限
 MAX_MESSAGE_CHARS = 4000         # 单条消息的字数上限
 CN = ZoneInfo("Asia/Shanghai")
@@ -207,6 +210,15 @@ def _run_tool(tools: dict[str, Tool], name: str, raw_args: Any) -> str:
     return out
 
 
+def _trace_args(raw: Any) -> Any:
+    """执行过程里显示的参数：能解析成对象就给对象，否则给原文的开头。"""
+    try:
+        v = json.loads(raw) if isinstance(raw, str) and raw.strip() else {}
+        return v if isinstance(v, dict) else str(raw)[:300]
+    except ValueError:
+        return str(raw)[:300]
+
+
 def run(history: list[Any], tools: dict[str, Tool], emit: Callable[[dict[str, Any]], None] | None = None,
         now: datetime | None = None) -> str:
     if not api_key():
@@ -221,8 +233,10 @@ def run(history: list[Any], tools: dict[str, Tool], emit: Callable[[dict[str, An
     for step in range(MAX_STEPS):
         last = step == MAX_STEPS - 1 or calls >= MAX_CALLS
         emit({"type": "step", "tool": "", "label": "分析数据" if calls else "思考"})
+        t0 = time.monotonic()
         msg = _chat(messages, tools, allow_tools=not last, vision=vision, on_text=lambda t: emit({"type": "delta", "text": t}))
         wanted = msg.get("tool_calls") if not last else None
+        emit({"type": "trace", "kind": "model", "label": "模型决定去取数据" if wanted else "模型写回答", "ms": int((time.monotonic() - t0) * 1000)})
         if not wanted:
             text = msg.get("content")
             if not isinstance(text, str) or not text.strip():
@@ -240,6 +254,10 @@ def run(history: list[Any], tools: dict[str, Tool], emit: Callable[[dict[str, An
             else:
                 calls += 1
                 emit({"type": "step", "tool": name, "label": tools[name].label if name in tools else name})
+                t0 = time.monotonic()
                 result = _run_tool(tools, name, fn.get("arguments"))
+                emit({"type": "trace", "kind": "tool", "tool": name[:60], "label": tools[name].label if name in tools else name[:60],
+                      "args": _trace_args(fn.get("arguments")), "ok": not result.startswith('{"error"'), "ms": int((time.monotonic() - t0) * 1000),
+                      "result": result if len(result) <= TRACE_RESULT_CHARS else result[:TRACE_RESULT_CHARS] + "…（后面的省略了）"})
             messages.append({"role": "tool", "tool_call_id": tid, "content": result})
     raise AgentError("这个问题绕了太多步还没答完，请拆小一点再问")

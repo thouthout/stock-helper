@@ -935,9 +935,9 @@ def agent_session(sid: int, admin: str = Depends(require_admin)):
         s = conn.execute(f"select {_SESSION_COLS} from chat_session where id = %s and user_name = %s", (sid, admin)).fetchone()
         if not s:
             raise HTTPException(404, "没有这个会话（可能已经删除）")
-        msgs = conn.execute("select id, role, content, created_at, image is not null as has_image from chat_message where session_id = %s order by id", (sid,)).fetchall()
+        msgs = conn.execute("select id, role, content, created_at, image is not null as has_image, trace from chat_message where session_id = %s order by id", (sid,)).fetchall()
     return dict(_chat_session_out(s), messages=[{"id": m["id"], "role": m["role"], "content": m["content"], "at": m["created_at"].isoformat(),
-                                                 "has_image": m["has_image"]} for m in msgs])
+                                                 "has_image": m["has_image"], "trace": m["trace"]} for m in msgs])
 
 
 @app.get("/api/agent/sessions/{sid}/messages/{mid}/image")
@@ -973,7 +973,7 @@ def agent_session_delete(sid: int, admin: str = Depends(require_admin)):
 @app.post("/api/agent/chat")
 def agent_chat(body: ChatIn, admin: str = Depends(require_admin)):
     """一行一个 JSON 往回流：{"type":"session","id":…,"title":…} 是这次对话所在的会话（新建的会话靠它拿到编号），
-    {"type":"step","label":…} 是进度，{"type":"answer","text":…} 是回答，{"type":"error","detail":…} 是出错，
+    {"type":"step","label":…} 是进度，{"type":"trace",…} 是刚做完的一步的记录（和回答一起存库，事后能看），{"type":"answer","text":…} 是回答，{"type":"error","detail":…} 是出错，
     {"type":"ping"} 只是保活（模型一轮可能要十几秒，nginx 30 秒收不到数据会断开）。
     历史对话以库里存的为准，页面只传这一句新问题（可以带一张图）：别人改不了带给模型的上文。问题一收到就存；回答出来再存，出错不存。"""
     if not agent.api_key():
@@ -1012,11 +1012,18 @@ def agent_chat(body: ChatIn, admin: str = Depends(require_admin)):
 
     def work() -> None:
         try:
-            text = agent.run(history, agent_tools.build(admin), q.put)
+            trace: list[dict[str, Any]] = []
+
+            def put(ev: dict[str, Any]) -> None:           # 执行过程一边往页面发，一边攒下来，和回答一起存
+                if ev.get("type") == "trace":
+                    trace.append({k: v for k, v in ev.items() if k != "type"})
+                q.put(ev)
+
+            text = agent.run(history, agent_tools.build(admin), put)
             with db.pool.connection() as conn:  # type: ignore[union-attr]
                 with conn.transaction():
                     if conn.execute("update chat_session set updated_at = now() where id = %s and user_name = %s", (sid, admin)).rowcount:     # 回答期间会话被删了就不存
-                        conn.execute("insert into chat_message(session_id, role, content) values (%s, 'assistant', %s)", (sid, text))
+                        conn.execute("insert into chat_message(session_id, role, content, trace) values (%s, 'assistant', %s, %s)", (sid, text, Jsonb(trace)))
             q.put({"type": "answer", "text": text})
         except agent.AgentError as e:
             q.put({"type": "error", "detail": str(e)})
