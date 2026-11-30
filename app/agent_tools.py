@@ -1,0 +1,167 @@
+"""AI 助手能用的工具：全部只读，全部只看"当前登录的这个账号"自己的数据和公开行情。
+
+build(user) 返回这个账号的一套工具（见 agent.Tool）。账号名在这里就绑死了，模型传什么参数都换不了人。
+没有任何写操作：不改持仓、不记交易、不下单。数字都在这里算好再给模型（市值、盈亏、涨跌幅、亿元），不让模型自己做算术。
+"""
+from __future__ import annotations
+
+from datetime import date, timedelta
+from typing import Any
+
+from . import calc, db, indicators, klines, market, quotes
+from . import search as stock_search
+from .agent import Tool
+
+# 违规代码 → 给人看的名称（和 static/journal.html 里的 VIOL 一致）。不翻译的话模型会照着英文代码自己编一个意思
+VIOLATION_NAME = {"close_shares": "收盘持股和开盘不一致", "over_budget": "亏损超过日预算", "over_count": "超过笔数上限", "over_size": "超过计划每笔股数",
+                  "unmatched_close": "平仓对不上开仓", "no_rules": "开单但没设预算/笔数", "no_close_price": "没填收盘价"}
+
+NO_ARGS: dict[str, Any] = {"type": "object", "properties": {}, "additionalProperties": False}
+CODE_ARG = {"type": "string", "description": "6 位股票 / ETF 代码，如 300364"}
+
+
+def _code(args: dict[str, Any]) -> str:
+    code = str(args.get("code") or "").strip()
+    if quotes.market_prefix(code) is None:
+        raise ValueError("代码要是 6 位数字的 A 股 / ETF 代码；只知道名称就先用 search_stock 查")
+    return code
+
+
+def _pct(a: float, b: float) -> float | None:
+    return round((a - b) / b * 100, 2) if b and b > 0 else None
+
+
+def _yi(v: float | None) -> float | None:
+    return None if v is None else round(v / 1e8, 1)
+
+
+def _holdings(user: str) -> dict[str, Any]:
+    with db.pool.connection() as conn:  # type: ignore[union-attr]
+        rows = conn.execute("select h.code, s.name, h.shares, h.cost_price from holding h "
+                            "join stock s on s.user_name = h.user_name and s.code = h.code "
+                            "where h.user_name = %s order by h.created_at, h.code", (user,)).fetchall()
+        acc = conn.execute("select cash from account where user_name = %s", (user,)).fetchone()
+    cash = float(acc["cash"]) if acc and acc["cash"] is not None else None
+    if not rows:
+        return {"holdings": [], "cash": cash, "note": "这个账号在「我的持仓」里还没有录入持仓"}
+    try:
+        got = quotes.get_quotes([r["code"] for r in rows])
+    except quotes.QuoteError as e:
+        got, warn = {}, f"行情暂时取不到（{e}），下面只有持股数和成本价"
+    else:
+        warn = None
+    items, value, cost_all, priced = [], 0.0, 0.0, 0
+    for r in rows:
+        cost, sh, q = float(r["cost_price"]), int(r["shares"]), got.get(r["code"])
+        it: dict[str, Any] = {"code": r["code"], "name": r["name"], "shares": sh, "cost_price": cost, "cost_amount": round(cost * sh, 2)}
+        if q and q.get("price", 0) > 0:
+            p = q["price"]
+            it.update(price=p, market_value=round(p * sh, 2), float_pnl=round((p - cost) * sh, 2), float_pnl_pct=_pct(p, cost),
+                      today_change_pct=_pct(p, q.get("prev_close") or 0) if q.get("is_today") else None,
+                      quote_time=q.get("quote_time"), market_closed=bool(q.get("closed")))
+            value += p * sh; cost_all += cost * sh; priced += 1
+        items.append(it)
+    total = value + cash if cash is not None and priced == len(rows) else None
+    for it in items:
+        if total and it.get("market_value") is not None:
+            it["weight_of_total_pct"] = round(it["market_value"] / total * 100, 2)
+    out: dict[str, Any] = {"holdings": items, "cash": cash,
+                           "market_value_total": round(value, 2) if priced else None,
+                           "float_pnl_total": round(value - cost_all, 2) if priced else None,
+                           "total_assets": round(total, 2) if total else None,
+                           "position_pct": round(value / total * 100, 2) if total else None,
+                           "note": "盈亏 = (现价 − 成本价) × 持股数，不含卖出时的手续费和印花税；成本价是用户自己录入的"}
+    if warn:
+        out["warning"] = warn
+    if cash is None:
+        out["cash_note"] = "用户没有填现金，所以算不出总资产和仓位"
+    return out
+
+
+def _quote(args: dict[str, Any]) -> dict[str, Any]:
+    q = quotes.get_quote(_code(args))
+    keep = ("code", "name", "price", "open", "prev_close", "high", "low", "limit_up", "limit_down", "quote_time", "is_today", "closed")
+    out = {k: q.get(k) for k in keep}
+    out["change_pct_vs_prev_close"] = _pct(q["price"], q.get("prev_close") or 0)
+    out["change_pct_vs_open"] = _pct(q["price"], q.get("open") or 0) if q.get("open_available") else None
+    out["amplitude_pct"] = round((q["high"] - q["low"]) / q["prev_close"] * 100, 2) if q.get("prev_close") and q.get("high") and q.get("low") else None
+    out["turnover_pct"] = q.get("turnover") or None
+    return out
+
+
+def _indicators(args: dict[str, Any]) -> dict[str, Any]:
+    period = args.get("period") or "m5"
+    if period not in ("m5", "m15"):
+        raise ValueError("period 只能是 m5（5 分钟）或 m15（15 分钟）")
+    k = klines.get_kline(_code(args), period)
+    snap = indicators.snapshot(k["bars"])
+    return {"code": k.get("code") or args.get("code"), "period": "5 分钟 K 线" if period == "m5" else "15 分钟 K 线", **snap,
+            "note": "布林带(20,2)、MACD(12,26,9，柱=2×(DIF−DEA))、KDJ(9,3,3)。boll_pos：0=下轨，1=上轨，超出就小于 0 或大于 1。"
+                    "最后一根可能还没走完。这些只是指标数值，不是买卖信号。"}
+
+
+def _market(args: dict[str, Any]) -> dict[str, Any]:
+    m = market.get_market()
+    out = {"date": m["date"], "time": m["time"], "closed": m["closed"],
+           "turnover_yi": _yi(m["amount"]), "prev_day_same_time_yi": _yi(m["prev_same"]), "prev_day_full_yi": _yi(m["prev_full"]),
+           "diff_vs_prev_same_time_yi": _yi(m["diff"]),
+           "volume_state": None if m["diff"] is None else ("放量" if m["diff"] > 0 else "缩量" if m["diff"] < 0 else "持平"),
+           "estimated_full_day_yi": _yi(m["est_full"]), "estimated_diff_vs_prev_full_yi": _yi(m["est_diff"]),
+           "note": "沪深两市成交额，单位亿元，不含北交所。估全天 = 昨天全天 × 今天到现在 ÷ 昨天同一时刻，只是按比例外推。"}
+    if m.get("breadth"):
+        out.update(up_count=m["breadth"]["up"], flat_count=m["breadth"]["flat"], down_count=m["breadth"]["down"])
+    return out
+
+
+def _journal(user: str, args: dict[str, Any]) -> dict[str, Any]:
+    try:
+        days = int(args.get("days") or 30)
+    except (TypeError, ValueError):
+        days = 30
+    days = max(1, min(days, 365))
+    from . import main                      # 用到 main 里读记录的那条查询；在函数里再导入，避免模块之间互相导入
+
+    with db.pool.connection() as conn:  # type: ignore[union-attr]
+        rows = main._load_days(conn, user, None, date.today() - timedelta(days=days), None, 5000, 0, full=False)
+    a = calc.aggregate(rows)
+    series = a.get("series") or []
+    # 字段换成一看就懂的名字，违规代码翻成中文：模型只能照着这里写的说，不用它猜字段的意思
+    agg: dict[str, Any] = {
+        "range_days": days,
+        "days_with_records": a["days"], "days_with_t_trades": a["trade_days"],
+        "t_trades": a["n_legs"], "winning_t_trades": a["wins"], "losing_t_trades": a["losses"],
+        "win_rate_pct": round(a["win_rate"] * 100, 2) if a.get("win_rate") is not None else None,
+        "total_pnl": a["total_pnl"], "avg_win": a["avg_win"], "avg_loss": a["avg_loss"], "payoff_ratio": a["payoff_ratio"],
+        "max_single_loss": a["max_single_loss"], "best_day": a["best_day"], "worst_day": a["worst_day"],
+        "by_type": {k: {"t_trades": v["n"], "winning": v["wins"], "pnl": v["pnl"]} for k, v in a["by_type"].items()},
+        "days_with_violations": a["violation_days"],
+        "violation_days_by_kind": {VIOLATION_NAME.get(k, k): n for k, n in (a.get("violations") or {}).items()},
+        "recent_days": [{"day": x["day"], "pnl": x["pnl"], "cumulative_pnl": x["cum"], "capital_used": x.get("base"), "pnl_pct_of_capital": x.get("pct")} for x in series[-10:]],
+    }
+    agg["note"] = "violation_days_by_kind 是每种违规出现了多少天，名称照抄，不要改写或解释成别的意思。只统计用户在做T助手里记录的 T 单；盈亏已扣掉当天设置的手续费和印花税（没设置的日子按 0）。样本少时胜率和盈亏比没有参考意义。"
+    return agg
+
+
+def _search(args: dict[str, Any]) -> dict[str, Any]:
+    q = str(args.get("keyword") or "").strip()
+    if stock_search.normalize(q) is None:
+        raise ValueError("搜索词只能是数字、字母或汉字（最多 20 个字符）")
+    return {"results": stock_search.search(q)}
+
+
+def build(user: str) -> dict[str, Tool]:
+    return {
+        "get_holdings": Tool("读取持仓", "读取用户在「我的持仓」里录入的全部持仓和现金，并按最新行情算好每只的市值、浮动盈亏、占总资产的比例，以及总资产和仓位。",
+                             NO_ARGS, lambda a: _holdings(user)),
+        "get_quote": Tool("查实时行情", "查一只股票 / ETF 的最新行情：现价、今开、昨收、最高、最低、涨跌幅、振幅、换手率、涨跌停价、行情时间、是否已收盘。",
+                          {"type": "object", "properties": {"code": CODE_ARG}, "required": ["code"], "additionalProperties": False}, _quote),
+        "get_indicators": Tool("算 K 线指标", "取一只股票最近的 5 分钟或 15 分钟 K 线，返回最近 6 根的开高低收量，以及布林带、MACD、KDJ 的数值。",
+                               {"type": "object", "properties": {"code": CODE_ARG, "period": {"type": "string", "enum": ["m5", "m15"], "description": "m5 = 5 分钟（默认），m15 = 15 分钟"}},
+                                "required": ["code"], "additionalProperties": False}, _indicators),
+        "get_market": Tool("看大盘成交额", "沪深两市今天到现在的成交额、和昨天同一时刻相比放量还是缩量、按比例估的全天成交额、涨跌家数。", NO_ARGS, _market),
+        "get_t_journal": Tool("读做T记录", "用户最近若干天的做T复盘统计：T 单数、胜率、累计盈亏、盈亏比、最大单笔亏损、违规次数和种类、正T / 反T 分别的结果、最近 10 个交易日每天的盈亏。",
+                              {"type": "object", "properties": {"days": {"type": "integer", "description": "往前看多少天，默认 30，最多 365"}}, "additionalProperties": False},
+                              lambda a: _journal(user, a)),
+        "search_stock": Tool("搜索股票", "按名称、代码或拼音首字母搜股票，拿到 6 位代码。用户只说了股票名称时先用它。",
+                             {"type": "object", "properties": {"keyword": {"type": "string"}}, "required": ["keyword"], "additionalProperties": False}, _search),
+    }

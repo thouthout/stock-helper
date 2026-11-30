@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>做T助手</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%231f6f6b'/%3E%3Cstop offset='1' stop-color='%230f4a47'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='15' fill='url(%23g)'/%3E%3Cpath d='M18 18h28v7.5H36V47h-8V25.5H18z' fill='%23fff'/%3E%3C/svg%3E">
 <script src="nav.js"></script>
 <style>
 :root{
@@ -844,7 +845,7 @@ label.autochk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color
       return '<option value="'+esc(x.code)+'"'+(x.code===curCode?' selected':'')+'>'+esc(x.name)+'（'+esc(x.code)+'）</option>'}).join('')
       :'<option value="">— 还没有股票 —</option>';
     var x=stockOf(curCode),t;
-    if(!API)t='离线模式没有股票管理，请通过 https://waynelu.cn/stock/t0/ 打开本页使用。';
+    if(!API)t='离线模式没有股票管理，请通过部署好的网址打开本页使用。';
     else if(!stocksLoaded)t='正在加载股票列表…';
     else if(!stocks.length)t='还没有股票。请先到左边的「股票管理」添加（按代码或名称搜索）；这里的下拉框只会出现那里添加过的股票。';
     else if(!x)t='请选择一只股票。';

@@ -47,7 +47,7 @@ pytestmark = pytest.mark.usefixtures("with_admin")
 
 # ---------------------------------------------------------------- 申请
 def test_register_creates_a_pending_account_that_cannot_log_in_until_approved(client):
-    r = apply(client, note="我是 wayne 的朋友", email="carol@example.com", phone="138 0013 8000")
+    r = apply(client, note="我是管理员的朋友", email="carol@example.com", phone="138 0013 8000")
     assert r.status_code == 201 and r.json() == {"user": "carol", "status": "pending"}
     row = account("carol")
     assert row["status"] == "pending" and row["role"] == "user" and row["email"] == "carol@example.com" and row["phone"] == "138 0013 8000"

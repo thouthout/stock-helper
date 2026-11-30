@@ -13,6 +13,7 @@ import io
 import json
 import logging
 import os
+import queue
 import re
 import secrets
 import threading
@@ -33,7 +34,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 from starlette.concurrency import run_in_threadpool
 
-from . import accounts, calc, db, holdings, klines, market, quotes, vision
+from . import accounts, agent, agent_tools, calc, db, holdings, klines, market, quotes, vision
 from . import search as stock_search
 
 logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"))
@@ -41,7 +42,7 @@ log = logging.getLogger("t0journal")
 STATIC = Path(__file__).resolve().parent.parent / "static"
 
 USERS_FILE = Path(os.environ.get("T0_USERS_FILE", "/opt/t0journal/users.conf"))     # 旧的白名单文件：只在账号表还是空的时候导入一次
-ADMIN_NAME = os.environ.get("T0_ADMIN", "wayne").strip().lower()                   # 默认管理员：导入时设为管理员；一个管理员都没有时也用它兜底
+ADMIN_NAME = os.environ.get("T0_ADMIN", "admin").strip().lower()                   # 默认管理员：导入时设为管理员；一个管理员都没有时也用它兜底
 
 
 def _bootstrap_accounts() -> None:
@@ -110,7 +111,7 @@ async def guard(request: Request, call_next):
 # 为什么浏览器不能再用 Basic：浏览器会把 Basic 的密码缓存到关浏览器为止，网页没办法让它忘记，"退出"就成了假的；
 # 所以带 Sec-Fetch-* 头的请求（只有浏览器会带，网页脚本伪造不了）一律忽略 Authorization 头，只认 Cookie。
 SESSION_COOKIE, SESSION_DAYS = "t0session", 30
-ADMIN_PAGES = {"/users.html"}                     # 只有管理员能打开的页面；对应的接口都在 /api/admin/ 下，另有 require_admin 把关
+ADMIN_PAGES = {"/users.html", "/chat.html"}                     # 只有管理员能打开的页面；对应的接口都在 /api/admin/ 下，另有 require_admin 把关
 PUBLIC_PATHS = {"/api/health", "/login.html", "/api/login", "/api/logout", "/loginnext.js", "/nav.js", "/register.html", "/api/register"}   # nav.js 里是"401 就跳登录页"的逻辑，没登录时也必须能加载，否则旧页面会卡在半截
 FAIL_LIMIT, FAIL_WINDOW, CACHE_TTL = 8, 600, 300
 _secret = secrets.token_bytes(32)
@@ -864,6 +865,180 @@ def holdings_quotes(user: str = Depends(current_user)):
         raise HTTPException(502, str(e))
     keep = ("name", "price", "prev_close", "open", "high", "low", "quote_time", "is_today", "closed")
     return {"quotes": {c: {k: q.get(k) for k in keep} for c, q in got.items()}}
+
+
+# ---- AI 助手：模型 + 只读工具（见 agent.py / agent_tools.py）。先只给管理员用：每次提问都调用收费的模型
+CHAT_IMAGE_MAX = 180 * 1024          # 对话里一张图片解码后的上限（nginx 整个请求体只放 256k，页面上传前会先缩小）
+AGENT_LIMIT = 30                     # 每个账号每小时最多问几次
+AGENT_WINDOW = 3600.0
+_agent_hits: dict[str, deque[float]] = {}
+_agent_lock = threading.Lock()
+
+
+class ChatIn(BaseModel):
+    session_id: int | None = Field(None, ge=1)             # 不传 = 新建一个会话
+    message: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)] = ""
+    image: str | None = Field(None, max_length=CHAT_IMAGE_MAX * 2)        # 选填：data:image/...;base64,...（页面先缩小过）
+
+
+class PinIn(BaseModel):
+    pinned: bool
+
+
+CHAT_SESSIONS_MAX = 200              # 每个账号最多留多少个会话；新建时超出的把最久没动过的删掉（置顶的不删）
+CHAT_TITLE_LEN = 30
+_SESSION_COLS = "id, title, updated_at, pinned_at"
+_SESSION_ORDER = "order by pinned_at desc nulls last, updated_at desc, id desc"
+
+
+def _agent_rate(user: str, now: float) -> int:
+    with _agent_lock:
+        dq = _agent_hits.setdefault(user, deque())
+        while dq and now - dq[0] >= AGENT_WINDOW:
+            dq.popleft()
+        if len(dq) >= AGENT_LIMIT:
+            return int(AGENT_WINDOW - (now - dq[0])) + 1
+        dq.append(now)
+        return 0
+
+
+def _decode_image(data: str, limit: int, what: str) -> tuple[bytes, str]:
+    """页面传来的 data URL → (图片字节, 按文件头认出的类型)。不是 PNG / JPG / WebP、或超过上限就报错。"""
+    m = re.fullmatch(r"data:image/[a-z0-9.+-]+;base64,([A-Za-z0-9+/=\s]+)", data)
+    try:
+        raw = base64.b64decode(m.group(1), validate=False) if m else b""
+    except Exception:
+        raw = b""
+    mime = _image_type(raw)
+    if not raw or mime is None:
+        raise HTTPException(422, f"{what}要是 PNG、JPG 或 WebP 格式")
+    if len(raw) > limit:
+        raise HTTPException(413, f"{what}太大了（最多 {limit // 1024}KB），请截小一点或裁掉无关的部分")
+    return raw, mime
+
+
+def _chat_session_out(r: dict[str, Any]) -> dict[str, Any]:
+    return {"id": r["id"], "title": r["title"], "updated_at": r["updated_at"].isoformat(), "pinned": r["pinned_at"] is not None}
+
+
+@app.get("/api/agent/sessions")
+def agent_sessions(admin: str = Depends(require_admin)):
+    """自己的历史会话：置顶的在最前（后置顶的更靠前），其余按最近用过的排。"""
+    with db.pool.connection() as conn:  # type: ignore[union-attr]
+        rows = conn.execute(f"select {_SESSION_COLS} from chat_session where user_name = %s {_SESSION_ORDER} limit %s", (admin, CHAT_SESSIONS_MAX)).fetchall()
+    return {"sessions": [_chat_session_out(r) for r in rows]}
+
+
+@app.get("/api/agent/sessions/{sid}")
+def agent_session(sid: int, admin: str = Depends(require_admin)):
+    with db.pool.connection() as conn:  # type: ignore[union-attr]
+        s = conn.execute(f"select {_SESSION_COLS} from chat_session where id = %s and user_name = %s", (sid, admin)).fetchone()
+        if not s:
+            raise HTTPException(404, "没有这个会话（可能已经删除）")
+        msgs = conn.execute("select id, role, content, created_at, image is not null as has_image from chat_message where session_id = %s order by id", (sid,)).fetchall()
+    return dict(_chat_session_out(s), messages=[{"id": m["id"], "role": m["role"], "content": m["content"], "at": m["created_at"].isoformat(),
+                                                 "has_image": m["has_image"]} for m in msgs])
+
+
+@app.get("/api/agent/sessions/{sid}/messages/{mid}/image")
+def agent_message_image(sid: int, mid: int, admin: str = Depends(require_admin)):
+    """会话里某条消息带的图片。只按库里记下的类型返回，配合全站的 nosniff。"""
+    with db.pool.connection() as conn:  # type: ignore[union-attr]
+        r = conn.execute("select m.image, m.image_type from chat_message m join chat_session s on s.id = m.session_id "
+                         "where m.id = %s and s.id = %s and s.user_name = %s", (mid, sid, admin)).fetchone()
+    if not r or r["image"] is None:
+        raise HTTPException(404, "没有这张图片")
+    return Response(bytes(r["image"]), media_type=r["image_type"])
+
+
+@app.put("/api/agent/sessions/{sid}/pin")
+def agent_session_pin(sid: int, body: PinIn, admin: str = Depends(require_admin)):
+    with db.pool.connection() as conn:  # type: ignore[union-attr]
+        r = conn.execute(f"update chat_session set pinned_at = case when %s then coalesce(pinned_at, now()) else null end "
+                         f"where id = %s and user_name = %s returning {_SESSION_COLS}", (body.pinned, sid, admin)).fetchone()
+    if not r:
+        raise HTTPException(404, "没有这个会话（可能已经删除）")
+    return _chat_session_out(r)
+
+
+@app.delete("/api/agent/sessions/{sid}", status_code=204)
+def agent_session_delete(sid: int, admin: str = Depends(require_admin)):
+    with db.pool.connection() as conn:  # type: ignore[union-attr]
+        n = conn.execute("delete from chat_session where id = %s and user_name = %s", (sid, admin)).rowcount       # 消息随外键级联删除
+    if not n:
+        raise HTTPException(404, "没有这个会话（可能已经删除）")
+    return Response(status_code=204)
+
+
+@app.post("/api/agent/chat")
+def agent_chat(body: ChatIn, admin: str = Depends(require_admin)):
+    """一行一个 JSON 往回流：{"type":"session","id":…,"title":…} 是这次对话所在的会话（新建的会话靠它拿到编号），
+    {"type":"step","label":…} 是进度，{"type":"answer","text":…} 是回答，{"type":"error","detail":…} 是出错，
+    {"type":"ping"} 只是保活（模型一轮可能要十几秒，nginx 30 秒收不到数据会断开）。
+    历史对话以库里存的为准，页面只传这一句新问题（可以带一张图）：别人改不了带给模型的上文。问题一收到就存；回答出来再存，出错不存。"""
+    if not agent.api_key():
+        raise HTTPException(503, "还没有配置模型的 Key（服务器 .env 里的 DASHSCOPE_API_KEY），暂时用不了 AI 助手")
+    if not body.message and not body.image:
+        raise HTTPException(422, "没有收到问题")
+    img, mime = _decode_image(body.image, CHAT_IMAGE_MAX, "图片") if body.image else (None, None)
+    if body.session_id is not None:                        # 先确认会话是自己的，不是的不占次数
+        with db.pool.connection() as conn:  # type: ignore[union-attr]
+            if not conn.execute("select 1 from chat_session where id = %s and user_name = %s", (body.session_id, admin)).fetchone():
+                raise HTTPException(404, "没有这个会话（可能已经删除），请新建一个再问")
+    wait = _agent_rate(admin, time.monotonic())
+    if wait:
+        raise HTTPException(429, f"问得太频繁了（每小时最多 {AGENT_LIMIT} 次），{wait // 60 + 1} 分钟后再试", headers={"Retry-After": str(wait)})
+    with db.pool.connection() as conn:  # type: ignore[union-attr]
+        with conn.transaction():
+            if body.session_id is None:
+                title = re.sub(r"\s+", " ", body.message)[:CHAT_TITLE_LEN] or "图片"
+                sess = conn.execute(f"insert into chat_session(user_name, title) values (%s, %s) returning {_SESSION_COLS}", (admin, title)).fetchone()
+                conn.execute("delete from chat_session where user_name = %s and pinned_at is null and id not in "
+                             f"(select id from chat_session where user_name = %s {_SESSION_ORDER} limit %s)", (admin, admin, CHAT_SESSIONS_MAX))
+            else:
+                sess = conn.execute(f"update chat_session set updated_at = now() where id = %s and user_name = %s returning {_SESSION_COLS}",
+                                    (body.session_id, admin)).fetchone()
+                if not sess:
+                    raise HTTPException(404, "没有这个会话（可能已经删除），请新建一个再问")
+            sid = sess["id"]
+            mid = conn.execute("insert into chat_message(session_id, role, content, image, image_type) values (%s, 'user', %s, %s, %s) returning id",
+                               (sid, body.message, img, mime)).fetchone()["id"]
+            rows = conn.execute("select role, content, image, image_type from (select id, role, content, image, image_type from chat_message "
+                                "where session_id = %s order by id desc limit %s) t order by id", (sid, agent.MAX_HISTORY)).fetchall()
+    history = [{"role": r["role"], "content": r["content"],
+                **({"image": f"data:{r['image_type']};base64," + base64.b64encode(bytes(r["image"])).decode()} if r["image"] is not None else {})} for r in rows]
+    q: queue.Queue[dict[str, Any] | None] = queue.Queue()
+    q.put(dict(_chat_session_out(sess), type="session", message_id=mid))
+
+    def work() -> None:
+        try:
+            text = agent.run(history, agent_tools.build(admin), q.put)
+            with db.pool.connection() as conn:  # type: ignore[union-attr]
+                with conn.transaction():
+                    if conn.execute("update chat_session set updated_at = now() where id = %s and user_name = %s", (sid, admin)).rowcount:     # 回答期间会话被删了就不存
+                        conn.execute("insert into chat_message(session_id, role, content) values (%s, 'assistant', %s)", (sid, text))
+            q.put({"type": "answer", "text": text})
+        except agent.AgentError as e:
+            q.put({"type": "error", "detail": str(e)})
+        except Exception:
+            log.exception("agent chat failed")
+            q.put({"type": "error", "detail": "助手出错了，稍后再试"})
+        q.put(None)
+
+    threading.Thread(target=work, daemon=True).start()
+
+    def lines() -> Iterator[str]:
+        while True:
+            try:
+                ev = q.get(timeout=10)
+            except queue.Empty:
+                yield '{"type":"ping"}\n'
+                continue
+            if ev is None:
+                return
+            yield json.dumps(ev, ensure_ascii=False) + "\n"
+
+    return StreamingResponse(lines(), media_type="application/x-ndjson", headers={"X-Accel-Buffering": "no", "Cache-Control": "no-store"})
 
 
 # ---- 截图识别持仓：只把图里的字抄出来交回页面，不写库；人核对后再走上面说的 /api/holdings/apply（source=ocr）

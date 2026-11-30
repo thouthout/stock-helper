@@ -1,5 +1,5 @@
 [Unit]
-Description=t0-journal (做T 复盘后端, FastAPI)
+Description=stock-helper (做T助手后端, FastAPI)
 After=network.target postgresql@18-main.service
 Wants=postgresql@18-main.service
 
