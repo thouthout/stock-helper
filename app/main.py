@@ -41,7 +41,7 @@ log = logging.getLogger("t0journal")
 STATIC = Path(__file__).resolve().parent.parent / "static"
 
 USERS_FILE = Path(os.environ.get("T0_USERS_FILE", "/opt/t0journal/users.conf"))     # 旧的白名单文件：只在账号表还是空的时候导入一次
-ADMIN_NAME = os.environ.get("T0_ADMIN", "wayne").strip().lower()                   # 默认管理员：导入时设为管理员；一个管理员都没有时也用它兜底
+ADMIN_NAME = os.environ.get("T0_ADMIN", "admin").strip().lower()                   # 默认管理员：导入时设为管理员；一个管理员都没有时也用它兜底
 
 
 def _bootstrap_accounts() -> None:

@@ -9,7 +9,10 @@
 #   ./deploy/user.sh remove alice          删除账号（已存的交易数据不会删）
 # 账号在数据库的 account 表里，改动立刻生效，不用重启服务。数据库连接从服务器的 /opt/t0journal/.env 读。
 set -euo pipefail
-HOST="${HOST:-tencent}"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+[ -f "$ROOT/deploy/deploy.env" ] && . "$ROOT/deploy/deploy.env"
+HOST="${DEPLOY_HOST:-${HOST:-}}"
+[ -n "$HOST" ] || { echo "没有指定服务器：把 deploy/deploy.env.example 复制成 deploy/deploy.env 并填上 DEPLOY_HOST" >&2; exit 1; }
 [ $# -ge 1 ] || { sed -n '2,10p' "$0"; exit 1; }
 ARGS=$(printf ' %q' "$@")
 exec ssh -t "$HOST" "sudo bash -c 'cd /opt/t0journal/app && /opt/t0journal/venv/bin/python -m app.users$ARGS'"

@@ -844,7 +844,7 @@ label.autochk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color
       return '<option value="'+esc(x.code)+'"'+(x.code===curCode?' selected':'')+'>'+esc(x.name)+'（'+esc(x.code)+'）</option>'}).join('')
       :'<option value="">— 还没有股票 —</option>';
     var x=stockOf(curCode),t;
-    if(!API)t='离线模式没有股票管理，请通过 https://waynelu.cn/stock/t0/ 打开本页使用。';
+    if(!API)t='离线模式没有股票管理，请通过部署好的网址打开本页使用。';
     else if(!stocksLoaded)t='正在加载股票列表…';
     else if(!stocks.length)t='还没有股票。请先到左边的「股票管理」添加（按代码或名称搜索）；这里的下拉框只会出现那里添加过的股票。';
     else if(!x)t='请选择一只股票。';

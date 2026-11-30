@@ -9,10 +9,10 @@
 
 | 地址 | 内容 |
 |---|---|
-| `https://waynelu.cn/stock/t0/` | 做T助手 |
-| `https://waynelu.cn/stock/t0/journal.html?code=300364` | 复盘记录（`code` 可选，按股票筛选） |
-| `https://waynelu.cn/stock/t0/stocks.html` | 股票管理 |
-| `https://waynelu.cn/stock/t0/api/...` | 接口（见下面的接口表） |
+| `https://你的域名/stock/t0/` | 做T助手 |
+| `https://你的域名/stock/t0/journal.html?code=300364` | 复盘记录（`code` 可选，按股票筛选） |
+| `https://你的域名/stock/t0/stocks.html` | 股票管理 |
+| `https://你的域名/stock/t0/api/...` | 接口（见下面的接口表） |
 
 以后别的股票功能放 `/stock/xxx/`；别的业务用自己的第一级路径（如已有的 `/tools`、`/gold`）。
 旧地址 `/t0/...` 会 301 跳转到新地址（保留后面的路径和查询参数），老书签还能用。
@@ -32,7 +32,7 @@
 | `trading_day` | 每个用户、每只股票（按代码）、每天一行：开/收盘价、开盘持股、当天规则快照 `settings`(jsonb)、复盘笔记；外键指向 `stock` |
 | `trade` | 当天每笔成交：`kind`(fo 正T买入 / fc 正T卖出平仓 / ro 反T卖出 / rc 反T买回平仓)、价、股数、可选成交时间 |
 
-`002_multi_user.sql` 把单用户时代的已有数据统一归到 `t0`（后来这个账号改名成了 `wayne`）；`003_per_symbol.sql` 把记录改成按股票区分，
+`002_multi_user.sql` 把单用户时代的已有数据统一归到账号 `t0`；`003_per_symbol.sql` 把记录改成按股票区分，
 没填股票名的旧记录叫"未命名"。
 `004_stock_table.sql` 新增 `stock` 表，记录改用**股票代码**做主键（列名 `symbol` → `code`），名称只存在股票表里；
 迁移前用名称存的记录，会把名称当作占位代码自动建好股票（线上迁移时没有记录，不受影响）。
@@ -96,7 +96,7 @@
   行情请求只带股票代码，不带账号等信息。
 
 **其他安全措施**：后端只监听 `127.0.0.1:8100`；写接口只收 `application/json`（跨站表单/纯文本请求直接 415）；
-数据放在服务器 PostgreSQL 的 **wayne 库 `stock` schema**（2026-11-26 从独立的 `t0journal` 库迁入，和 `rag` schema 并列；表：stock、trading_day、trade、login_session、schema_migrations）。应用用 `wayne` 角色本机连接，连接串带 `?options=-csearch_path%3Dstock`（**必须带，否则迁移会把表建到 public**）；DataGrip 直接连 wayne 库（`hostssl`、必须 SSL）就能看到；静态页面同样要登录；`/api/docs` 默认关闭。
+数据放在 PostgreSQL 里（用哪个库、哪个 schema 由 `DATABASE_URL` 决定；表：stock、trading_day、trade、login_session、schema_migrations）。应用用 `wayne` 角色本机连接，连接串带 `?options=-csearch_path%3Dstock`（**必须带，否则迁移会把表建到 public**）；DataGrip 直接连 wayne 库（`hostssl`、必须 SSL）就能看到；静态页面同样要登录；`/api/docs` 默认关闭。
 
 **页面**：三个页面都铺满右侧内容区（最宽 1760px，窄屏自动单列），卡片样式一致。左侧菜单目前四项——做T助手、K线指标、复盘记录、股票管理（共用 `static/nav.js`：品牌标识、线条图标、选中项高亮+左侧指示条、底部显示当前登录账号和「退出」；手机宽度下自动变成顶部横条；
 静态页面带 `Cache-Control: no-cache`，每次向服务器确认有没有更新，改了菜单不会被旧缓存挡住）。

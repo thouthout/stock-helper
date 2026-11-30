@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# 从本机把 t0-journal 发布到服务器：./deploy/deploy.sh
-# 首次会建库/建用户/建 venv/装 systemd；以后再跑就是更新代码并重启。
-# nginx 不在这里改（见 deploy/README.md，首次手工接入一次即可）。
+# 从本机把代码发布到服务器：./deploy/deploy.sh
+# 首次会建系统用户、venv、装 systemd；以后再跑就是更新代码并重启。nginx 不在这里改（见 docs/deploy.md）。
+# 发布到哪台服务器写在 deploy/deploy.env 里（照 deploy.env.example 填，不进仓库）。
 set -euo pipefail
 
-HOST="${HOST:-tencent}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+[ -f "$ROOT/deploy/deploy.env" ] && . "$ROOT/deploy/deploy.env"
+HOST="${DEPLOY_HOST:-${HOST:-}}"
+[ -n "$HOST" ] || { echo "没有指定服务器：把 deploy/deploy.env.example 复制成 deploy/deploy.env 并填上 DEPLOY_HOST" >&2; exit 1; }
 SSH=(ssh -o BatchMode=yes "$HOST")
 
 echo "==> 1/4 服务器初始化（幂等）"
@@ -20,10 +22,10 @@ rsync -az --delete --rsync-path="sudo rsync" \
 rsync -az --rsync-path="sudo rsync" "$ROOT/deploy/t0journal.service" "$HOST:/etc/systemd/system/t0journal.service"
 
 echo "==> 3/4 装依赖、重启服务"
-# 服务账号不读 ubuntu 的 pip 配置，直连 pypi.org 在国内很慢，所以显式指定镜像
-PIP_INDEX="${PIP_INDEX:-https://mirrors.cloud.tencent.com/pypi/simple}"
+# 服务账号不读登录用户的 pip 配置；要用镜像就在 deploy.env 里设 PIP_INDEX
+PIP_ARGS=""; [ -n "${PIP_INDEX:-}" ] && PIP_ARGS="-i '$PIP_INDEX'"
 "${SSH[@]}" "sudo chown -R t0journal:t0journal /opt/t0journal/app &&
-  sudo -u t0journal /opt/t0journal/venv/bin/pip install -q -i '$PIP_INDEX' -r /opt/t0journal/app/requirements.txt &&
+  sudo -u t0journal /opt/t0journal/venv/bin/pip install -q $PIP_ARGS -r /opt/t0journal/app/requirements.txt &&
   sudo systemctl daemon-reload && sudo systemctl enable t0journal >/dev/null 2>&1 && sudo systemctl restart t0journal"
 
 echo "==> 4/4 健康检查"
