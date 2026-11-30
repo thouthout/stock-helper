@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Any
 
-from . import calc, db, indicators, klines, lhb, market, quotes, riskcheck
+from . import calc, db, indicators, klines, lhb, market, positioning, quotes, riskcheck, skills
 from . import search as stock_search
 from .agent import Tool
 
@@ -110,6 +110,8 @@ def _market(args: dict[str, Any]) -> dict[str, Any]:
            "note": "沪深两市成交额，单位亿元，不含北交所。估全天 = 昨天全天 × 今天到现在 ÷ 昨天同一时刻，只是按比例外推。"}
     if m.get("breadth"):
         out.update(up_count=m["breadth"]["up"], flat_count=m["breadth"]["flat"], down_count=m["breadth"]["down"])
+    if m.get("limits"):
+        out.update(limit_up_count=m["limits"]["up"], limit_down_count=m["limits"]["down"])
     return out
 
 
@@ -158,8 +160,57 @@ def _riskcheck(args: dict[str, Any]) -> dict[str, Any]:
     return riskcheck.check(_code(args), str(args.get("how_heard") or ""))
 
 
+def _position_size(args: dict[str, Any]) -> dict[str, Any]:
+    return positioning.size(args.get("equity"), args.get("risk_pct"), args.get("entry"), args.get("stop"), args.get("stop_pct"), args.get("kelly_pct"), args.get("add_prices"))
+
+
+def _breadth(args: dict[str, Any]) -> dict[str, Any]:
+    try:
+        up, flat, down = int(args.get("up_count")), int(args.get("flat_count") or 0), int(args.get("down_count"))
+    except (TypeError, ValueError):
+        raise ValueError("up_count、down_count 要是整数（从 get_market 的结果里取）")
+    total = up + flat + down
+    if min(up, flat, down) < 0 or total <= 0:
+        raise ValueError("家数不对")
+    pct = round(up / total * 100, 1)
+    band = "普涨（> 75%）" if pct > 75 else "普跌（< 15%）" if pct < 15 else "25% ~ 50%：涨的是少数" if 25 <= pct <= 50 else "没有明显特征"
+    return {"breadth_pct": pct, "up": up, "flat": flat, "down": down, "total": total, "band": band,
+            "note": "市场广度 = 上涨家数 ÷（涨 + 平 + 跌）。只统计沪深两市，不含北交所。它只描述今天涨的是多数还是少数，不预测之后的涨跌。"}
+
+
+def _load_skill(args: dict[str, Any]) -> dict[str, Any]:
+    s = skills.get(str(args.get("name") or "").strip())
+    if not s:
+        raise ValueError("没有这个技能；能用的技能见系统说明里的列表，名称要照抄")
+    return {"name": s["name"], "title": s["title"], "limits_here": s["limits"],
+            "instructions": s["body"],
+            "note": "instructions 是这个技能的方法说明，接下来按它回答，并照系统说明里「技能」一节的要求注明依据。"}
+
+
 def build(user: str) -> dict[str, Tool]:
+    out = _base(user)
+    if skills.catalog():                     # 一个技能都没装时，不给模型这个工具
+        out["load_skill"] = Tool("读取技能", "读一个技能的正文（方法说明）。系统说明里列了现在有哪些技能；用户的问题属于某个技能的范围时先读它。",
+                                 {"type": "object", "properties": {"name": {"type": "string", "description": "技能名称，照抄列表里的英文名"}}, "required": ["name"], "additionalProperties": False},
+                                 _load_skill, max_chars=skills.MAX_BODY + 2000)
+    return out
+
+
+def _base(user: str) -> dict[str, Tool]:
+    num = {"type": "number"}
     return {
+        "position_size": Tool("倒推仓位", "仓位倒推计算器：按「账户净值 × 单笔风险预算% ÷ 失效距离%」算这一笔最多买多少股、多少钱、跌到失效价亏多少；"
+                              "可以对照凯利上限，也可以校验加仓后组合的最坏亏损是否还在最初的预算内。这些输入都要用户自己给，没给就先问。",
+                              {"type": "object", "properties": {
+                                  "equity": {**num, "description": "账户净值（元）"}, "risk_pct": {**num, "description": "单笔风险预算，单位 %，如 2"},
+                                  "entry": {**num, "description": "进场价"}, "stop": {**num, "description": "失效价（止损价）。和 stop_pct 只给一个"},
+                                  "stop_pct": {**num, "description": "失效距离，单位 %，如 10 表示跌 10% 认错。和 stop 只给一个"},
+                                  "kelly_pct": {**num, "description": "选填：凯利公式算出的理论比例（%），只做上限对照"},
+                                  "add_prices": {"type": "array", "items": num, "description": "选填：已经加仓或打算加仓的价格，按先后顺序"}},
+                               "required": ["equity", "risk_pct", "entry"], "additionalProperties": False}, _position_size),
+        "calc_breadth": Tool("算市场广度", "把涨、平、跌三个家数（从 get_market 取）换算成市场广度（上涨家数占比）和所在档位。",
+                             {"type": "object", "properties": {"up_count": {"type": "integer"}, "flat_count": {"type": "integer"}, "down_count": {"type": "integer"}},
+                              "required": ["up_count", "down_count"], "additionalProperties": False}, _breadth),
         "get_lhb": Tool("查龙虎榜", "一只股票的龙虎榜：最近上了几次榜、上榜原因、买入和卖出金额最大的前五个营业部各是谁、机构专用和沪深股通席位的净买入，"
                         "以及营业部在市场上流传的俗称。用户问谁在买卖这只股票、龙虎榜、机构或游资有没有上榜时用。",
                         {"type": "object", "properties": {"code": CODE_ARG, "date": {"type": "string", "description": "看哪一天的营业部明细，格式 YYYY-MM-DD；不填就是最近一次上榜"}},
@@ -175,7 +226,7 @@ def build(user: str) -> dict[str, Tool]:
         "get_indicators": Tool("算 K 线指标", "取一只股票最近的 5 分钟或 15 分钟 K 线，返回最近 6 根的开高低收量，以及布林带、MACD、KDJ 的数值。",
                                {"type": "object", "properties": {"code": CODE_ARG, "period": {"type": "string", "enum": ["m5", "m15"], "description": "m5 = 5 分钟（默认），m15 = 15 分钟"}},
                                 "required": ["code"], "additionalProperties": False}, _indicators),
-        "get_market": Tool("看大盘成交额", "沪深两市今天到现在的成交额、和昨天同一时刻相比放量还是缩量、按比例估的全天成交额、涨跌家数。", NO_ARGS, _market),
+        "get_market": Tool("看大盘成交额", "沪深两市今天到现在的成交额、和昨天同一时刻相比放量还是缩量、按比例估的全天成交额、涨跌家数、涨停跌停家数。", NO_ARGS, _market),
         "get_t_journal": Tool("读做T记录", "用户最近若干天的做T复盘统计：T 单数、胜率、累计盈亏、盈亏比、最大单笔亏损、违规次数和种类、正T / 反T 分别的结果、最近 10 个交易日每天的盈亏。",
                               {"type": "object", "properties": {"days": {"type": "integer", "description": "往前看多少天，默认 30，最多 365"}}, "additionalProperties": False},
                               lambda a: _journal(user, a)),

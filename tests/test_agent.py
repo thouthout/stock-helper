@@ -62,8 +62,10 @@ ASK = [{"role": "user", "content": "我的持仓怎么样"}]
 
 
 @pytest.fixture(autouse=True)
-def agent_env(monkeypatch):          # 不能叫 clean：会盖掉 conftest 里同名的复位逻辑
+def agent_env(monkeypatch, tmp_path):          # 不能叫 clean：会盖掉 conftest 里同名的复位逻辑
     from app import main
+
+    monkeypatch.setenv("T0_SKILLS_DIR", str(tmp_path / "no-skills"))        # 默认一个技能都没有；要测技能的用例自己建目录
 
     main._agent_hits.clear()
     monkeypatch.setenv("DASHSCOPE_API_KEY", "test-key")
@@ -171,7 +173,8 @@ def test_system_prompt_forbids_trade_calls_while_there_are_no_user_rules():
 # ---------------------------------------------------------------- 工具
 def test_every_tool_is_read_only_by_name_and_has_a_schema():
     tools = agent_tools.build("alice")
-    assert set(tools) == {"get_holdings", "get_quote", "get_indicators", "get_market", "get_t_journal", "search_stock", "get_lhb", "check_recommended_stock"}
+    assert set(tools) == {"get_holdings", "get_quote", "get_indicators", "get_market", "get_t_journal", "search_stock", "get_lhb", "check_recommended_stock",
+                          "position_size", "calc_breadth"}                       # 没装技能时没有 load_skill
     assert all(t.parameters["type"] == "object" and t.label and t.description for t in tools.values())
 
 

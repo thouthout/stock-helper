@@ -35,6 +35,7 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator
 from starlette.concurrency import run_in_threadpool
 
 from . import accounts, agent, agent_tools, calc, db, holdings, klines, market, quotes, vision
+from . import skills
 from . import search as stock_search
 
 logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"))
@@ -879,6 +880,7 @@ class ChatIn(BaseModel):
     session_id: int | None = Field(None, ge=1)             # 不传 = 新建一个会话
     message: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)] = ""
     image: str | None = Field(None, max_length=CHAT_IMAGE_MAX * 2)        # 选填：data:image/...;base64,...（页面先缩小过）
+    skill: str | None = Field(None, max_length=64)                         # 选填：用户用「/」指定的技能名
 
 
 class PinIn(BaseModel):
@@ -921,6 +923,12 @@ def _chat_session_out(r: dict[str, Any]) -> dict[str, Any]:
     return {"id": r["id"], "title": r["title"], "updated_at": r["updated_at"].isoformat(), "pinned": r["pinned_at"] is not None}
 
 
+@app.get("/api/agent/skills")
+def agent_skills(admin: str = Depends(require_admin)):
+    """现在装了哪些技能（名称、说明、在这里用的限制），不含正文。页面输入「/」时列出来给人选。"""
+    return {"skills": skills.catalog()}
+
+
 @app.get("/api/agent/sessions")
 def agent_sessions(admin: str = Depends(require_admin)):
     """自己的历史会话：置顶的在最前（后置顶的更靠前），其余按最近用过的排。"""
@@ -935,9 +943,9 @@ def agent_session(sid: int, admin: str = Depends(require_admin)):
         s = conn.execute(f"select {_SESSION_COLS} from chat_session where id = %s and user_name = %s", (sid, admin)).fetchone()
         if not s:
             raise HTTPException(404, "没有这个会话（可能已经删除）")
-        msgs = conn.execute("select id, role, content, created_at, image is not null as has_image, trace from chat_message where session_id = %s order by id", (sid,)).fetchall()
+        msgs = conn.execute("select id, role, content, created_at, image is not null as has_image, trace, skill from chat_message where session_id = %s order by id", (sid,)).fetchall()
     return dict(_chat_session_out(s), messages=[{"id": m["id"], "role": m["role"], "content": m["content"], "at": m["created_at"].isoformat(),
-                                                 "has_image": m["has_image"], "trace": m["trace"]} for m in msgs])
+                                                 "has_image": m["has_image"], "trace": m["trace"], "skill": m["skill"]} for m in msgs])
 
 
 @app.get("/api/agent/sessions/{sid}/messages/{mid}/image")
@@ -981,6 +989,11 @@ def agent_chat(body: ChatIn, admin: str = Depends(require_admin)):
     if not body.message and not body.image:
         raise HTTPException(422, "没有收到问题")
     img, mime = _decode_image(body.image, CHAT_IMAGE_MAX, "图片") if body.image else (None, None)
+    chosen = None
+    if body.skill:
+        chosen = skills.get(body.skill)
+        if not chosen:
+            raise HTTPException(422, "没有这个技能（可能已经被去掉了），请重新选")
     if body.session_id is not None:                        # 先确认会话是自己的，不是的不占次数
         with db.pool.connection() as conn:  # type: ignore[union-attr]
             if not conn.execute("select 1 from chat_session where id = %s and user_name = %s", (body.session_id, admin)).fetchone():
@@ -1001,8 +1014,8 @@ def agent_chat(body: ChatIn, admin: str = Depends(require_admin)):
                 if not sess:
                     raise HTTPException(404, "没有这个会话（可能已经删除），请新建一个再问")
             sid = sess["id"]
-            mid = conn.execute("insert into chat_message(session_id, role, content, image, image_type) values (%s, 'user', %s, %s, %s) returning id",
-                               (sid, body.message, img, mime)).fetchone()["id"]
+            mid = conn.execute("insert into chat_message(session_id, role, content, image, image_type, skill) values (%s, 'user', %s, %s, %s, %s) returning id",
+                               (sid, body.message, img, mime, chosen["name"] if chosen else None)).fetchone()["id"]
             rows = conn.execute("select role, content, image, image_type from (select id, role, content, image, image_type from chat_message "
                                 "where session_id = %s order by id desc limit %s) t order by id", (sid, agent.MAX_HISTORY)).fetchall()
     history = [{"role": r["role"], "content": r["content"],
@@ -1019,7 +1032,7 @@ def agent_chat(body: ChatIn, admin: str = Depends(require_admin)):
                     trace.append({k: v for k, v in ev.items() if k != "type"})
                 q.put(ev)
 
-            text = agent.run(history, agent_tools.build(admin), put)
+            text = agent.run(history, agent_tools.build(admin), put, catalog=skills.catalog(), skill=chosen)
             with db.pool.connection() as conn:  # type: ignore[union-attr]
                 with conn.transaction():
                     if conn.execute("update chat_session set updated_at = now() where id = %s and user_name = %s", (sid, admin)).rowcount:     # 回答期间会话被删了就不存

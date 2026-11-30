@@ -137,6 +137,24 @@ body{overflow:hidden}
 .ask .clip svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .m.user img{display:block;max-width:min(320px,100%);max-height:320px;border-radius:12px;margin:2px 0 8px;border:1px solid var(--line);cursor:zoom-in}
 .m.user img:last-child{margin-bottom:2px}
+.ask{position:relative}
+/* 输入「/」弹出的技能列表，和选中后输入框上方的小标签 */
+.skmenu{position:absolute;left:0;right:0;bottom:calc(100% + 8px);z-index:20;max-height:320px;overflow:auto;padding:6px;border:1px solid var(--line);border-radius:14px;background:var(--surface);box-shadow:0 8px 28px rgba(30,32,36,.16)}
+.skmenu[hidden]{display:none}
+.skmenu .hd{padding:6px 10px 8px;font-size:12px;color:var(--ink2)}
+.skmenu button{display:block;width:100%;text-align:left;border:0;background:none;font:inherit;color:var(--ink);padding:9px 10px;border-radius:10px;cursor:pointer}
+.skmenu button.on,.skmenu button:hover{background:var(--accent-bg)}
+.skmenu button b{font-weight:650}.skmenu button code{margin-left:8px;font:12px ui-monospace,Menlo,monospace;color:var(--ink2)}
+.skmenu button span{display:block;font-size:12px;color:var(--ink2);line-height:1.5;margin-top:2px}
+.skmenu button span.lim{color:var(--warn,#9a6410)}
+.skmenu .none{padding:10px;font-size:13px;color:var(--ink2)}
+.skchip{flex:0 0 100%;display:flex;align-items:center;gap:6px;font-size:12px;margin:0 0 4px}
+.skchip[hidden]{display:none}
+.skchip b{flex:none;display:inline-flex;align-items:center;gap:6px;padding:2px 4px 2px 10px;border-radius:999px;background:var(--accent-bg);color:var(--accent);font-weight:600}
+.skchip button{border:0;background:none;color:inherit;cursor:pointer;font-size:14px;line-height:1;padding:2px 6px;border-radius:50%}
+.skchip button:hover{background:var(--surface)}
+.m.user .sk{display:block;width:max-content;max-width:100%;margin:0 0 4px auto;font-size:12px;font-weight:600;padding:1px 9px;border-radius:999px;background:var(--surface);color:var(--accent)}
+.trace li.skl{padding-left:28px;color:var(--accent);font-weight:600}
 .ask textarea{flex:1;min-width:0;font:inherit;font-size:15px;line-height:1.6;color:var(--ink);background:none;border:0;outline:0;resize:none;padding:7px 0;min-height:38px;max-height:180px}
 .ask .send{flex:none;width:38px;height:38px;border-radius:50%;border:0;display:grid;place-items:center;cursor:pointer;color:#fff;background:var(--accent);transition:opacity .15s,transform .1s}
 .ask .send:hover{transform:scale(1.05)}.ask .send:disabled{opacity:.4;cursor:default;transform:none}
@@ -171,10 +189,12 @@ body{overflow:hidden}
     <div class="scroll" id="scroll"><div class="col"><div class="chat" id="chat" aria-live="polite"></div></div></div>
     <div class="dock">
       <form class="ask" id="form">
+        <div class="skmenu" id="skmenu" role="listbox" aria-label="选择技能" hidden></div>
+        <div class="skchip" id="skchip" hidden><b><span id="skname"></span><button type="button" id="skdel" aria-label="不用这个技能">×</button></b><span id="sklim" style="color:var(--ink2)"></span></div>
         <div class="shot" id="shot" hidden><span class="th"><img id="shotImg" alt="要发送的图片"><button class="del" id="shotDel" type="button" aria-label="去掉这张图片">×</button></span><span id="shotMsg"></span></div>
         <input type="file" id="file" accept="image/png,image/jpeg,image/webp" hidden>
         <button class="clip" id="clip" type="button" aria-label="添加图片" title="添加图片（也可以直接粘贴或拖进来）"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg></button>
-        <textarea id="q" rows="1" maxlength="2000" placeholder="问点什么，也可以粘贴一张截图…" aria-label="你的问题"></textarea>
+        <textarea id="q" rows="1" maxlength="2000" placeholder="问点什么，也可以粘贴一张截图；输入 / 选技能" aria-label="你的问题"></textarea>
         <button class="send" id="send" type="submit" aria-label="发送"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
       </form>
       <div class="note">不是投资建议。模型可能理解错、算错或漏看，重要的数字请回到对应页面核对；它只读数据，不能下单，也改不了记录。Enter 发送，Shift+Enter 换行，可以粘贴或拖入一张图片。</div>
@@ -223,7 +243,7 @@ body{overflow:hidden}
     $('title').textContent=c?c.title:'新会话';
   }
   /* 执行过程：trace 是这次回答每一步的记录（模型想了多久；调了哪个工具、参数、耗时、成没成、返回了什么）。旧的回答没有这一项，就不显示 */
-  var ARG={code:'代码',period:'周期',days:'天数',keyword:'关键词',date:'日期',how_heard:'怎么听说的'},openT={};
+  var ARG={name:'名称',equity:'账户净值',risk_pct:'风险预算%',entry:'进场价',stop:'失效价',stop_pct:'失效距离%',kelly_pct:'凯利%',add_prices:'加仓价',up_count:'涨',flat_count:'平',down_count:'跌',code:'代码',period:'周期',days:'天数',keyword:'关键词',date:'日期',how_heard:'怎么听说的'},openT={};
   function secs(ms){return (ms/1000).toFixed(ms<10000?1:0)+' 秒'}
   function argText(a){
     if(a==null)return '';if(typeof a!=='object')return String(a);
@@ -232,25 +252,28 @@ body{overflow:hidden}
   function pretty(s){try{return JSON.stringify(JSON.parse(s),null,1)}catch(e){return String(s)}}
   function traceHtml(tr,i){
     if(!Array.isArray(tr)||!tr.length)return '';
+    /* 用了哪些技能：用户用「/」点名的（kind=skill），和助手自己用 load_skill 读的 */
+    var used=[];tr.forEach(function(s){var n=s.kind==='skill'?s.skill:(s.kind==='tool'&&s.tool==='load_skill'&&s.ok!==false&&s.args?s.args.name:null);if(n&&used.indexOf(skTitle(n))<0)used.push(skTitle(n))});
     var tools=tr.filter(function(s){return s.kind==='tool'}),total=tr.reduce(function(a,s){return a+(+s.ms||0)},0),n=0;
     var items=tr.map(function(s,j){
+      if(s.kind==='skill')return '<li class="skl">'+esc(s.label||'用了技能')+'</li>';
       if(s.kind!=='tool')return '<li class="mdl">'+esc(s.label||'模型')+'<span class="ms">'+secs(+s.ms||0)+'</span></li>';
       n++;var key=i+':'+j,a=argText(s.args);
       return '<li><span class="n">'+n+'</span><b>'+esc(s.label||s.tool||'工具')+'</b>'+(a?'<span>'+esc(a)+'</span>':'')+'<span class="ms">'+secs(+s.ms||0)+'</span>'+(s.ok===false?'<span class="bad">出错了</span>':'')+
         '<details data-tk="'+key+'"'+(openT[key]?' open':'')+'><summary>看返回的数据</summary><pre>'+esc(pretty(s.result||''))+'</pre></details></li>';
     }).join('');
-    return '<details class="trace" data-tk="'+i+'"'+(openT[i]?' open':'')+'><summary>执行过程 · '+(tools.length?'调了 '+tools.length+' 个工具':'没有调工具')+' · 共 '+secs(total)+'</summary><ol>'+items+'</ol></details>';
+    return '<details class="trace" data-tk="'+i+'"'+(openT[i]?' open':'')+'><summary>执行过程 · '+(used.length?'技能：'+esc(used.join('、'))+' · ':'')+(tools.length?'调了 '+tools.length+' 个工具':'没有调工具')+' · 共 '+secs(total)+'</summary><ol>'+items+'</ol></details>';
   }
   function render(steps,live){
     var h=msgs.map(function(m,i){
-      if(m.role==='user')return '<div class="m user">'+(m.img?'<img alt="你发的图片" src="'+esc(m.img)+'">':'')+esc(m.content)+'</div>';
+      if(m.role==='user')return '<div class="m user">'+(m.skill?'<span class="sk">技能：'+esc(skTitle(m.skill))+'</span>':'')+(m.img?'<img alt="你发的图片" src="'+esc(m.img)+'">':'')+esc(m.content)+'</div>';
       if(m.role==='error')return '<div class="m err">'+esc(m.content)+'</div>';
       return '<div class="m bot"><span class="av">'+SPARK+'</span><div class="tx">'+fmt(m.content)+traceHtml(m.trace,i)+'</div></div>';
     }).join('');
     /* 回答正在出来：已经到的文字先显示，末尾带一个闪烁的光标；还没出字时显示进度标签 */
     if(live)h+='<div class="m bot live"><span class="av">'+SPARK+'</span><div class="tx">'+fmt(live)+'</div></div>';
     else if(steps)h+='<div class="steps"><span class="av">'+SPARK+'</span><div class="pills">'+steps.map(function(s,i){return '<span class="'+(i===steps.length-1?'on':'')+'">'+esc(s)+'</span>'}).join('')+'</div></div>';
-    if(!msgs.length&&!steps&&!live)h='<div class="hello"><span class="big">'+SPARK+'</span><h1>想看点什么？</h1><p>我能读你的持仓、实时行情、K 线指标、大盘成交额和做T记录，把数字摆出来讲清楚。你还没有给我交易规则，所以我只陈述事实，不回答该不该买卖。</p>'+
+    if(!msgs.length&&!steps&&!live)h='<div class="hello"><span class="big">'+SPARK+'</span><h1>想看点什么？</h1><p>我能读你的持仓、实时行情、K 线指标、大盘成交额和做T记录，把数字摆出来讲清楚。默认只陈述事实，不回答该不该买卖；想按某一套方法来分析，在输入框里打 / 选一个技能。</p>'+
       '<div class="sugg">'+SUGG.map(function(q){return '<button type="button" data-q="'+esc(q[0])+'">'+esc(q[0])+'<small>'+esc(q[1])+'</small></button>'}).join('')+'</div></div>';
     var sc=$('scroll'),near=sc.scrollHeight-sc.scrollTop-sc.clientHeight<140;       /* 出字的过程中：只有本来就在底部附近才跟着滚，往上翻着看时不打扰 */
     $('chat').innerHTML=h;
@@ -278,7 +301,7 @@ body{overflow:hidden}
       if(seq!==loadSeq)return;
       if(r.status===404){sessions=sessions.filter(function(x){return x.id!==id});fresh();return}
       if(!r.ok)return errText(r).then(function(t){throw new Error(t)});
-      return r.json().then(function(j){if(seq!==loadSeq)return;openT={};msgs=(j.messages||[]).map(function(m){return {role:m.role,content:m.content,trace:m.trace,img:m.has_image?'api/agent/sessions/'+id+'/messages/'+m.id+'/image':''}});render()});
+      return r.json().then(function(j){if(seq!==loadSeq)return;openT={};msgs=(j.messages||[]).map(function(m){return {role:m.role,content:m.content,trace:m.trace,skill:m.skill,img:m.has_image?'api/agent/sessions/'+id+'/messages/'+m.id+'/image':''}});render()});
     }).catch(function(e){if(seq===loadSeq){msgs=[];fail(e.message||'这个会话加载失败')}});
   }
   function fresh(){if(busy)return;loadSeq++;cur=null;msgs=[];remember();renderList();render();drawer(false);$('q').focus()}
@@ -372,9 +395,10 @@ body{overflow:hidden}
   function ask(text){
     text=(text||'').trim();var img=shotData;if((!text&&!img)||busy)return;
     msgs=msgs.filter(function(m){return m.role!=='error'});
-    msgs.push({role:'user',content:text,img:img});$('q').value='';grow();clearShot();
+    var sk=picked?picked.name:'';
+    msgs.push({role:'user',content:text,img:img,skill:sk});$('q').value='';grow();clearShot();pick(null);
     var steps=['思考'],live='',trace=[],mine=++loadSeq;setBusy(true);stick=true;render(steps);
-    api('api/agent/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({message:text},cur?{session_id:cur}:{},img?{image:img}:{}))}).then(function(r){
+    api('api/agent/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({message:text},cur?{session_id:cur}:{},img?{image:img}:{},sk?{skill:sk}:{}))}).then(function(r){
       if(r.status===404){cur=null;remember()}
       if(!r.ok)return errText(r).then(function(t){throw new Error(t)});
       var rd=r.body.getReader(),dec=new TextDecoder(),buf='',done=false;
@@ -398,6 +422,34 @@ body{overflow:hidden}
       return pump();
     }).catch(function(e){fail(e.message||'网络出错了，请再试一次')}).then(function(){setBusy(false)});
   }
+  /* ---- 技能：输入框里打「/」弹出已经装好的技能，选一个之后这次提问就按它的方法答；不选就由助手自己判断要不要用 ---- */
+  var skills=[],picked=null,skIdx=0,skShown=[];
+  function skTitle(n){var s=skills.filter(function(x){return x.name===n})[0];return s?s.title:n}
+  function pick(s){picked=s||null;$('skchip').hidden=!picked;if(picked){$('skname').textContent='技能：'+picked.title;$('sklim').textContent=picked.limits?'限制：'+picked.limits:''}}
+  function skClose(){$('skmenu').hidden=true;skShown=[]}
+  function skMenu(){
+    var v=$('q').value,m=/^\/(\S*)$/.exec(v);
+    if(!m)return skClose();
+    var k=m[1].toLowerCase();
+    skShown=skills.filter(function(s){return !k||s.name.toLowerCase().indexOf(k)>=0||s.title.toLowerCase().indexOf(k)>=0||s.description.toLowerCase().indexOf(k)>=0});
+    if(skIdx>=skShown.length)skIdx=0;
+    $('skmenu').innerHTML='<div class="hd">已经装好的技能（'+skills.length+' 个）· 上下键选，回车确定，Esc 关闭</div>'+
+      (skShown.length?skShown.map(function(s,i){return '<button type="button" role="option" data-sk="'+esc(s.name)+'" class="'+(i===skIdx?'on':'')+'"><b>'+esc(s.title)+'</b><code>/'+esc(s.name)+'</code><span>'+esc(s.description)+'</span>'+(s.limits?'<span class="lim">在这里用的限制：'+esc(s.limits)+'</span>':'')+'</button>'}).join('')
+        :'<div class="none">'+(skills.length?'没有名字或说明里带「'+esc(m[1])+'」的技能。':'还没有装任何技能。')+'</div>');
+    $('skmenu').hidden=false;
+  }
+  function skChoose(name){var s=skills.filter(function(x){return x.name===name})[0];if(!s)return;pick(s);$('q').value='';grow();skClose();$('q').focus()}
+  $('skmenu').addEventListener('mousedown',function(e){var b=e.target.closest('[data-sk]');if(b){e.preventDefault();skChoose(b.getAttribute('data-sk'))}});
+  $('skdel').addEventListener('click',function(){pick(null);$('q').focus()});
+  $('q').addEventListener('input',function(){skIdx=0;skMenu()});
+  $('q').addEventListener('blur',function(){setTimeout(skClose,120)});
+  $('q').addEventListener('keydown',function(e){
+    if($('skmenu').hidden)return;
+    if(e.key==='Escape'){e.preventDefault();skClose()}
+    else if(e.key==='ArrowDown'||e.key==='ArrowUp'){if(skShown.length){e.preventDefault();skIdx=(skIdx+(e.key==='ArrowDown'?1:skShown.length-1))%skShown.length;skMenu()}}
+    else if((e.key==='Enter'||e.key==='Tab')&&!e.isComposing){e.preventDefault();e.stopImmediatePropagation();if(skShown[skIdx])skChoose(skShown[skIdx].name)}
+  });
+  api('api/agent/skills').then(function(r){return r.ok?r.json():{skills:[]}}).then(function(j){skills=j.skills||[];render()}).catch(function(){});
   function grow(){var t=$('q');t.style.height='auto';t.style.height=Math.min(t.scrollHeight,180)+'px'}
   $('form').addEventListener('submit',function(e){e.preventDefault();ask($('q').value)});
   $('q').addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();ask($('q').value)}});

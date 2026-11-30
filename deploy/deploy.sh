@@ -17,7 +17,7 @@ echo "==> 2/4 同步代码"
 rsync -az --delete --rsync-path="sudo rsync" \
   --exclude '.venv' --exclude '__pycache__' --exclude '*.pyc' --exclude '.pytest_cache' \
   --exclude 'tests' --exclude '.claude' --exclude 'deploy' --exclude '.env*' \
-  "$ROOT/app" "$ROOT/migrations" "$ROOT/static" "$ROOT/requirements.txt" \
+  "$ROOT/app" "$ROOT/migrations" "$ROOT/static" "$ROOT/skills" "$ROOT/requirements.txt" \
   "$HOST:/opt/t0journal/app/"
 rsync -az --rsync-path="sudo rsync" "$ROOT/deploy/t0journal.service" "$HOST:/etc/systemd/system/t0journal.service"
 

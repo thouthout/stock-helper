@@ -15,3 +15,7 @@ __pycache__/
 *.env
 *.bak
 *.bak-*
+
+# 技能是使用者自己的方法，不随代码分发；只保留目录说明
+/skills/*
+!/skills/README.md
