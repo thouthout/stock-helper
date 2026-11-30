@@ -96,7 +96,7 @@
   行情请求只带股票代码，不带账号等信息。
 
 **其他安全措施**：后端只监听 `127.0.0.1:8100`；写接口只收 `application/json`（跨站表单/纯文本请求直接 415）；
-数据放在 PostgreSQL 里（用哪个库、哪个 schema 由 `DATABASE_URL` 决定；表：stock、trading_day、trade、login_session、schema_migrations）。应用用 `wayne` 角色本机连接，连接串带 `?options=-csearch_path%3Dstock`（**必须带，否则迁移会把表建到 public**）；DataGrip 直接连 wayne 库（`hostssl`、必须 SSL）就能看到；静态页面同样要登录；`/api/docs` 默认关闭。
+数据放在 PostgreSQL 里（用哪个库、哪个 schema 由 `DATABASE_URL` 决定；表：stock、trading_day、trade、login_session、schema_migrations）。数据放在某个 schema 里时，连接串要带 `?options=-csearch_path%3D<schema名>`（**必须带，否则迁移会把表建到 public**）；静态页面同样要登录；`/api/docs` 默认关闭。
 
 **页面**：三个页面都铺满右侧内容区（最宽 1760px，窄屏自动单列），卡片样式一致。左侧菜单目前四项——做T助手、K线指标、复盘记录、股票管理（共用 `static/nav.js`：品牌标识、线条图标、选中项高亮+左侧指示条、底部显示当前登录账号和「退出」；手机宽度下自动变成顶部横条；
 静态页面带 `Cache-Control: no-cache`，每次向服务器确认有没有更新，改了菜单不会被旧缓存挡住）。
