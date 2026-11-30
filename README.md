@@ -1,4 +1,6 @@
-# t0-journal 做T复盘
+# stock-helper 做T助手
+
+> 项目原名 t0-journal；服务器上的目录、服务名和下文的部署说明里还沿用旧名字（`t0journal`）。
 
 做T助手页面（`static/index.html`）+ 复盘页（`static/journal.html`）+ FastAPI/PostgreSQL 后端。
 页面每次改动自动把"当天的完整快照"保存到数据库，复盘页读取历史并统计。支持多个账号（各人数据互相看不到），
@@ -122,6 +124,7 @@
 | POST | `/password` | 自己改密码 `{old_password, new_password}`：旧密码要对（输错计入登录失败次数），当前浏览器保持登录，其他设备全部退出。页面 `password.html`，入口在个人信息页里 |
 | POST | `/register` | 申请账号（JSON：`username`、`password`，选填 `note`、`email`、`phone`）→ 待审批；免登录 |
 | GET | `/holdings` | 我的持仓：当前持有的股票（持股数、成本价）和账户现金 |
+| POST | `/agent/chat` | 【管理员】AI 助手：`{messages: [{role: user\|assistant, content}]}` → 一行一个 JSON 流式返回（`step` 进度 / `answer` 回答 / `error` / `ping` 保活）。模型走通义千问（`T0_AGENT_MODEL`，默认 `qwen-plus`），循环在 `app/agent.py`，6 个只读工具在 `app/agent_tools.py`（持仓、行情、K 线指标、大盘成交额、做T统计、搜股票）。每账号每小时 30 次；对话不存库 |
 | POST | `/holdings/recognize` | 【管理员】截图识别持仓：`{data: data URL}`（≤180KB，页面先缩图）→ 通义千问视觉模型抄出每行的名称 / 代码 / 持股数 / 成本价，没代码的按名称搜；只返回不写库，核对后走 `/holdings/apply`（`source: ocr`）。每账号每小时 10 次。需要 `.env` 里有 `DASHSCOPE_API_KEY`（可选 `T0_VISION_MODEL`，默认 `qwen3-vl-plus`），见 `app/vision.py` |
 | POST | `/holdings/apply` | 写持仓的唯一入口，手动录入 / 文件导入 / 图片识别共用：`{mode: merge\|replace, source: manual\|import\|ocr, dry_run, items:[{code, shares, cost_price}]}`。逐行校验（`app/holdings.py`）+ 到行情里确认代码并取名称，有一行不对整批不写；`dry_run` 只返回每行结果，给导入和识别做预览 |
 | GET | `/holdings/quotes` | 持仓里所有股票的行情，一个上游请求取回（`quotes.get_quotes`） |
@@ -219,17 +222,82 @@
 > 已知限制：同一个账号多设备同时改同一天是"最后保存的覆盖"，没有冲突合并；没有自动备份；
 > 股票只能添加/删除，不能改名或改代码（打错了就删掉重加，注意删除会带走记录）。
 
-## 本地开发与测试
+## 本地运行
+
+前端是纯静态页面（`static/`），由后端直接提供，**不需要单独安装或启动前端**，也没有打包步骤。起一个后端进程，浏览器就能用全部功能。
+
+### 1. 准备环境
+
+| 需要 | 版本 | 说明 |
+|---|---|---|
+| Python | 3.12（3.10 以上应该都行） | 后端 |
+| PostgreSQL | 15 以上 | 数据都存在这里；本机装一个即可，macOS 可以 `brew install postgresql@15 && brew services start postgresql@15` |
+| Node.js | 18 以上 | **只有跑测试时需要**（几个前端脚本的单元测试用 Node 跑），只想运行可以不装 |
+
+行情来自腾讯财经和东方财富的公开接口，所以本机需要能访问外网。
+
+### 2. 拉代码、装依赖
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt pytest httpx
-# 起一个临时 PostgreSQL（库名必须含 test，测试会清空它）
-export TEST_DATABASE_URL=postgresql://USER@127.0.0.1:PORT/t0journal_test
-.venv/bin/python -m pytest -q          # 277 个用例（含 Node 前端测试）：计算、账号、登录与会话、用户隔离、股票管理、迁移、行情（缓存/熔断/限流）、接口、前端纯逻辑（风险提示、刷新节奏、登录跳转；需要 Node，自动调用 node --test）
-# 本地起服务：先用 DATABASE_URL=... python -m app.users add alice --admin 建一个管理员
-DATABASE_URL=postgresql://USER@127.0.0.1:PORT/t0journal_dev T0_DOCS=1 \
-  .venv/bin/uvicorn app.main:app --port 8100
+git clone git@github.com:thouthout/stock-helper.git
+cd stock-helper
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
 ```
+
+### 3. 建一个空数据库
+
+```bash
+createdb stock_helper
+```
+
+只要建一个空库。表结构不用手动建：后端每次启动都会检查 `migrations/` 里的脚本，把还没执行过的按顺序执行一遍。
+
+### 4. 启动后端
+
+```bash
+DATABASE_URL=postgresql://localhost/stock_helper .venv/bin/uvicorn app.main:app --port 8100
+```
+
+- `DATABASE_URL` 按你本机的 PostgreSQL 改：有用户名密码就写成 `postgresql://用户:密码@127.0.0.1:5432/stock_helper`。
+- 第一次启动会看到一条警告「没有可用的管理员」，这是正常的，下一步就建。
+- 这个终端保持开着；停止按 `Ctrl+C`。
+
+### 5. 建第一个管理员账号
+
+**要在后端启动过一次之后再做**（表是启动时建的，先建账号会报 `relation "account" does not exist`）。另开一个终端：
+
+```bash
+cd stock-helper
+DATABASE_URL=postgresql://localhost/stock_helper .venv/bin/python -m app.users add admin --admin
+```
+
+按提示输两遍密码（至少 8 位）。用户名随意，这里用的是 `admin`。
+
+### 6. 打开页面
+
+浏览器打开 <http://localhost:8100/>，用刚才的账号登录。
+
+之后别人可以在登录页点「申请一个」自己注册，你在「用户管理」里审批；也可以继续用第 5 步的命令直接建账号（不加 `--admin` 就是普通用户，`python -m app.users --help` 看全部用法）。
+
+### 可选配置（环境变量，和 `DATABASE_URL` 一样写在启动命令前面）
+
+| 变量 | 作用 |
+|---|---|
+| `DASHSCOPE_API_KEY` | 通义千问的密钥。配了才能用「我的持仓」里的截图识别；不配其他功能照常，识别会提示还没配置 |
+| `T0_VISION_MODEL` | 截图识别用的模型，默认 `qwen3-vl-plus` |
+| `T0_DOCS=1` | 打开 `/docs` 接口文档页（默认关闭） |
+| `LOG_LEVEL` | 日志级别，默认 `INFO` |
+
+### 跑测试
+
+```bash
+.venv/bin/pip install pytest httpx
+createdb stock_helper_test          # 单独的库，名字里必须带 test：测试会清空它
+TEST_DATABASE_URL=postgresql://localhost/stock_helper_test .venv/bin/python -m pytest -q
+```
+
+326 个用例，十几秒跑完。行情、搜索、模型调用全部打了桩，测试不访问外网。覆盖：盈亏和费用计算、账号与登录会话、用户之间的数据隔离、股票管理、持仓、数据库升级、行情（缓存、熔断、限流）、大盘、截图识别、各接口，以及前端的纯逻辑（风险提示、刷新节奏、指标）。
 
 ## 部署（服务器：`ssh tencent`）
 
