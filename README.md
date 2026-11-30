@@ -46,7 +46,7 @@
 
 ```bash
 # 1. 拉代码、装依赖
-git clone git@github.com:thouthout/stock-helper.git
+git clone https://github.com/thouthout/stock-helper.git
 cd stock-helper
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
