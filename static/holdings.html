@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>我的持仓</title>
+<script src="nav.js"></script>
+<style>
+:root{
+  --bg:#f6f5f1;--surface:#fff;--ink:#1d1f24;--ink2:#5b616b;--line:#e4e2db;
+  --accent:#1f6f6b;--accent-bg:#e3f0ee;
+  --ok:#1f7a4d;--ok-bg:#e2f2e8;--warn:#9a6410;--warn-bg:#faefd9;--bad:#b3362d;--bad-bg:#fae4e1;
+  --up:#d1242f;--down:#1a7f4b;
+  --shadow:0 1px 2px rgba(30,32,36,.05),0 8px 24px rgba(30,32,36,.06);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#15171a;--surface:#1e2125;--ink:#ecebe6;--ink2:#a2a7ae;--line:#32363c;
+    --accent:#5fc2bb;--accent-bg:#203836;
+    --ok:#6ccb94;--ok-bg:#1d3326;--warn:#e0b45c;--warn-bg:#3a2f18;--bad:#f08a80;--bad-bg:#3b2220;
+    --up:#ff7b72;--down:#56d364;
+    --shadow:none;
+  }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+a{color:var(--accent)}
+.wrap{max-width:1760px;margin:0 auto;padding:28px 32px 56px}
+@media (max-width:760px){.wrap{padding:20px 14px 40px}}
+h1{font-size:26px;margin:0 0 4px;font-weight:650}
+.sub{color:var(--ink2);margin:0 0 16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:22px;box-shadow:var(--shadow);min-width:0}
+.card h2{font-size:18px;margin:0 0 12px;font-weight:650}
+.card h2 small{font-weight:400;font-size:12px;color:var(--ink2);margin-left:8px}
+/* 汇总 */
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:20px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px 18px;box-shadow:var(--shadow);min-width:0}
+.stat .k{font-size:12px;color:var(--ink2)}
+.stat .v{font-size:24px;font-weight:700;line-height:1.3;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stat .x{font-size:12px;color:var(--ink2);font-variant-numeric:tabular-nums}.stat .x b{color:var(--ink);font-weight:650}
+.up{color:var(--up)}.down{color:var(--down)}
+@media (max-width:560px){.stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.stat{padding:12px 14px}.stat .v{font-size:19px}}
+.two{display:grid;grid-template-columns:minmax(280px,1fr) minmax(0,3fr);gap:20px;align-items:start}
+@media (max-width:1100px){.two{grid-template-columns:minmax(0,1fr)}}
+label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--ink2)}
+input[type=text],input[type=number]{width:100%;font:inherit;font-size:14px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
+input:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.btn{font:inherit;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:10px;padding:9px 16px;cursor:pointer;transition:border-color .15s,background .15s}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--surface);font-weight:600}
+.btn.danger{color:var(--bad)}
+.btn.sm{padding:4px 10px}
+.btn:disabled{opacity:.55;cursor:default}
+.hint{font-size:12px;color:var(--ink2)}
+.msg.ok{color:var(--ok)}.msg.bad{color:var(--bad)}
+.srch{display:flex;gap:8px;margin-top:6px}.srch input{flex:1;min-width:0}.srch .btn{white-space:nowrap}
+.found{list-style:none;margin:8px 0 0;padding:0;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.found li{display:flex;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid var(--line);min-height:48px}
+.found li:first-child{border-top:0}
+.found .code{font-variant-numeric:tabular-nums;font-weight:650}
+.found .nm{flex:1;min-width:0}
+.found .mk{color:var(--ink2);font-size:12px;white-space:nowrap}
+#found.busy{opacity:.45;pointer-events:none}
+/* 选中一只股票后的录入框 */
+.ocrbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.ocr table{min-width:620px}.ocr td{white-space:normal}.ocr td input,.ocr td select{padding:7px 9px}
+.ocr td input.code{width:92px}.ocr td input.num{width:110px;text-align:right}.ocr td select{font:inherit;font-size:13px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);margin-top:4px;max-width:180px}
+.ocr td.res{font-size:12px;min-width:150px}.ocr td.res.ok{color:var(--ok)}.ocr td.res.bad{color:var(--bad)}
+.ocrmode{display:grid;gap:6px;margin:14px 0 0;font-size:13px}.ocrmode label{display:flex;flex-direction:row;align-items:center;gap:8px;margin:0;color:var(--ink);cursor:pointer}.ocrmode input{width:auto;margin:0;flex:none}.ocr .acts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.form{margin-top:14px;padding:14px;border:1px solid var(--accent);border-radius:12px;background:var(--accent-bg)}
+.form[hidden]{display:none}
+.form .who{font-weight:650;margin-bottom:10px}.form .who span{font-weight:400;color:var(--ink2);margin-left:6px;font-variant-numeric:tabular-nums}
+.form .row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.form input{background:var(--surface)}
+.form .acts{display:flex;gap:8px;margin-top:12px}
+.cashbox .cashrow{display:flex;gap:6px;align-items:center;margin:5px 0 3px}
+.cashbox input{flex:1;min-width:0;padding:6px 10px;font-size:16px;font-weight:650;font-variant-numeric:tabular-nums}
+.cashbox .btn{flex:none;padding:6px 10px}
+.cashbox .x.ok{color:var(--ok)}.cashbox .x.bad{color:var(--bad)}
+/* 持仓表 */
+.tbl{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:720px}
+th{font-size:12px;color:var(--ink2);font-weight:500;text-align:left;padding:0 8px 8px 0;white-space:nowrap}
+td{padding:10px 8px 10px 0;border-top:1px solid var(--line);vertical-align:middle;white-space:nowrap}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+td.nm b{display:block;font-weight:650}td.nm span{font-size:12px;color:var(--ink2);font-variant-numeric:tabular-nums}
+td.n small{display:block;font-size:12px;color:var(--ink2)}
+td.n small.up{color:var(--up)}td.n small.down{color:var(--down)}
+td.act{text-align:right;padding-right:0}td.act>*{margin-left:4px}td.nm{white-space:normal;min-width:96px}
+.bar{height:4px;border-radius:2px;background:var(--line);margin-top:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--accent)}
+.empty{color:var(--ink2);padding:8px 0}
+.foot{color:var(--ink2);font-size:12px;margin-top:20px}
+/* 手机上：一只股票一张卡片，不用左右滑 */
+@media (max-width:760px){
+  table{min-width:0}thead{display:none}
+  tbody tr{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;padding:14px 0;border-top:1px solid var(--line)}
+  tbody tr:first-child{border-top:0;padding-top:2px}
+  td{display:block;border:0;padding:0;white-space:normal}
+  td.nm,td.act{grid-column:1/-1}
+  td.n{text-align:left}
+  td.n::before{content:attr(data-l);display:block;font-size:12px;color:var(--ink2);font-weight:400}
+  td.act{text-align:left}td.act>*{margin:0 6px 0 0}
+  .ocr table{min-width:0}.ocr td[data-l]::before{content:attr(data-l);display:block;font-size:12px;color:var(--ink2);font-weight:400}
+  .ocr td input.code,.ocr td input.num{width:100%;text-align:left}.ocr td select{max-width:100%}.ocr td.res,.ocr td.code{grid-column:1/-1}.ocr td.res{min-width:0}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>我的持仓</h1>
+  <p class="sub">记下现在手里的股票和现金：持股数、成本价、现金自己填，现价、市值、盈亏、仓位按行情自动算。<span class="hint" id="who" style="margin-left:8px"></span></p>
+
+  <!-- 汇总：总资金 = 持仓市值 + 现金。现金那一格是固定的输入框（行情刷新时不重画，免得打断输入），其余几格跟着行情更新 -->
+  <div class="stats" id="stats">
+    <div class="stat" id="sTotal"></div>
+    <div class="stat" id="sValue"></div>
+    <div class="stat cashbox">
+      <label class="k" for="cash">现金（元）</label>
+      <div class="cashrow"><input type="number" id="cash" min="0" step="100" inputmode="decimal" placeholder="账户里没买股票的钱"><button class="btn sm" id="cashSave" type="button">保存</button></div>
+      <div class="x msg" id="cashMsg" role="status">&nbsp;</div>
+    </div>
+    <div class="stat" id="sPnl"></div>
+    <div class="stat" id="sDay"></div>
+  </div>
+
+  <div class="two">
+    <div class="card">
+      <h2>添加 / 修改持仓</h2>
+      <label for="q">搜索股票</label>
+      <div class="srch"><input type="text" id="q" maxlength="20" placeholder="代码、名称或拼音首字母" autocomplete="off" enterkeyhint="search"><button class="btn primary" id="go" type="button">搜索</button></div>
+      <div class="hint msg" id="addMsg" role="status" style="margin-top:8px"></div>
+      <div id="found"></div>
+      <div class="form" id="form" hidden>
+        <div class="who" id="fWho"></div>
+        <div class="row">
+          <label>持股数（股）<input type="number" id="fShares" min="1" step="100" inputmode="numeric"></label>
+          <label>成本价（元）<input type="number" id="fCost" step="0.001" inputmode="decimal"></label>
+        </div>
+        <div class="acts"><button class="btn primary" id="fSave" type="button">保存</button><button class="btn" id="fCancel" type="button">取消</button></div>
+      </div>
+      <div class="hint" style="margin-top:10px">股票只能从搜到的结果里选；已经持有的再保存一次就是修改。新录入的股票会同时出现在「股票管理」里，两边是同一份。成本价用你券商软件里显示的那个数，这里不重算。</div>
+    </div>
+
+    <div class="card">
+      <h2>持仓明细<small id="count"></small></h2>
+      <div id="list"><div class="empty">加载中…</div></div>
+      <div class="hint msg" id="listMsg" role="status" style="margin-top:8px"></div>
+      <div class="hint" id="qInfo" style="margin-top:8px"></div>
+    </div>
+  </div>
+
+  <!-- 截图识别：先只给管理员（每次识别都调用收费的模型）。识别只是把图里的字抄出来，核对后点保存才入库 -->
+  <div class="card ocr" id="ocrCard" hidden>
+    <h2>从截图识别持仓<small>传一张券商 App 的持仓截图，识别后先核对，再保存</small></h2>
+    <div class="ocrbar">
+      <input type="file" id="ocrFile" accept="image/png,image/jpeg,image/webp" hidden>
+      <button class="btn primary" id="ocrPick" type="button">选择截图</button>
+      <span class="hint msg" id="ocrMsg" role="status"></span>
+    </div>
+    <div id="ocrBox" hidden>
+      <div class="tbl"><table><thead><tr><th>图里的名称</th><th>代码</th><th class="n">持股数</th><th class="n">成本价</th><th>检查结果</th><th></th></tr></thead><tbody id="ocrRows"></tbody></table></div>
+      <div class="ocrmode">
+        <label><input type="radio" name="ocrMode" value="merge" checked> 只新增 / 更新这几只，其他持仓不动</label>
+        <label><input type="radio" name="ocrMode" value="replace"> 用这几只整体替换现有持仓</label>
+      </div>
+      <div class="acts"><button class="btn primary" id="ocrSave" type="button">核对无误，保存</button><button class="btn" id="ocrCheck" type="button">重新检查</button><button class="btn" id="ocrCancel" type="button">放弃</button></div>
+    </div>
+    <div class="hint" style="margin-top:10px">识别由通义千问的视觉模型完成，可能看错数字或看串行，<b>保存前请逐行对一遍</b>。截图里只有名称没有代码时，会按名称去搜，对不上唯一一只的要你自己选。图片只用于这一次识别，不保存。</div>
+  </div>
+
+  <p class="foot">这里只是把你填的持仓和公开行情放在一起算，不是投资建议，不提示买卖。盈亏按「现价 − 成本价」算，不含卖出时的手续费和印花税；行情来自腾讯财经，可能有几秒延迟。</p>
+</div>
+
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  var esc=function(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
+  var fmt=function(n,d){return Number(n).toLocaleString('zh-CN',{minimumFractionDigits:d||0,maximumFractionDigits:d||0})};
+  var sg=function(n,d){return (n>0?'+':n<0?'−':'')+fmt(Math.abs(n),d||0)};
+  var pc=function(n){return (n>0?'+':n<0?'−':'')+Math.abs(n).toFixed(2)+'%'};
+  var cls=function(n){return n>0?'up':n<0?'down':''};
+  var pf=function(n){return Number(n).toFixed(Math.abs(n)<10?3:2)};
+  var list=[],cash=null,cashTouched=false,quotes={},results=[],picked=null,lookTimer=null,lookSeq=0,timer=null;
+
+  function say(el,text,kind){el.textContent=text||'';el.className='hint msg'+(kind?' '+kind:'')}
+  function detail(j,fallback){return j&&typeof j.detail==='string'?j.detail:fallback}
+  function req(url,opt){
+    opt=Object.assign({credentials:'same-origin'},opt||{});
+    return fetch(url,opt).then(function(r){
+      return r.text().then(function(t){var j=null;try{j=t?JSON.parse(t):null}catch(e){}return {status:r.status,ok:r.ok,json:j}});
+    });
+  }
+  var JSONH={'Content-Type':'application/json'};
+
+  /* 每只持仓算一遍：有行情才有市值和盈亏；成本价 ≤ 0（券商的摊薄成本可能这样）时盈亏比例没有意义，显示 — */
+  function calc(h){
+    var q=quotes[h.code],o={h:h,q:q,cost:h.cost_price*h.shares};
+    if(q&&q.price>0){
+      o.price=q.price;o.value=q.price*h.shares;o.pnl=o.value-o.cost;o.pnlPct=h.cost_price>0?(q.price-h.cost_price)/h.cost_price*100:null;
+      if(q.is_today&&q.prev_close>0){o.dayPct=(q.price-q.prev_close)/q.prev_close*100;o.dayPnl=(q.price-q.prev_close)*h.shares}
+    }
+    return o;
+  }
+  function render(){
+    var rows=list.map(calc),priced=rows.filter(function(r){return r.value!=null});
+    var value=0,cost=0,pnl=0,day=0,hasDay=false;
+    priced.forEach(function(r){value+=r.value;cost+=r.cost;pnl+=r.pnl;if(r.dayPnl!=null){day+=r.dayPnl;hasDay=true}});
+    var all=priced.length===rows.length&&rows.length>0,total=cash!=null?value+cash:null;
+    var st=function(id,k,v,x,c){$(id).innerHTML='<div class="k">'+k+'</div><div class="v '+(c||'')+'">'+v+'</div><div class="x">'+(x||'&nbsp;')+'</div>'};
+    var part=rows.length&&!all?'（'+(rows.length-priced.length)+' 只没取到行情，没算进去）':'';
+    /* 总资金 = 持仓市值 + 现金；没填现金时只能算出持仓这一部分，仓位也就算不了 */
+    var ready=priced.length>0||!rows.length;
+    st('sTotal','总资金',total!=null&&ready?fmt(total):'—',total!=null?'持仓市值 + 现金':'填了现金才算得出');
+    st('sValue','持仓市值',priced.length?fmt(value):(rows.length?'—':'0'),
+       (total!=null&&total>0&&ready?'<b>仓位 '+(value/total*100).toFixed(1)+'%</b>　':'')+(rows.length?rows.length+' 只，成本 '+(priced.length?fmt(cost):'—')+part:'还没有持仓'));
+    if(!cashTouched){$('cashMsg').className='x msg';$('cashMsg').innerHTML=total!=null&&total>0&&ready?'占总资金 '+(cash/total*100).toFixed(1)+'%':(cash==null?'没填：算不出总资金和仓位':'&nbsp;')}
+    st('sPnl','浮动盈亏',priced.length?sg(pnl):'—',priced.length&&cost>0?pc(pnl/cost*100)+'（对持仓成本）':'',priced.length?cls(pnl):'');
+    st('sDay','今日盈亏',hasDay?sg(day):'—',hasDay&&value-day>0?pc(day/(value-day)*100)+'（对昨日市值）':'今天的行情才有',hasDay?cls(day):'');
+    var base=total!=null&&total>0?total:value,baseName=total!=null&&total>0?'占总资金':'占持仓';
+    $('count').textContent=rows.length?'共 '+rows.length+' 只':'';
+    if(!rows.length){$('list').innerHTML='<div class="empty">还没有持仓。在左边搜一只股票，填上持股数和成本价。</div>';return}
+    var dash='<span class="hint">—</span>';
+    $('list').innerHTML='<div class="tbl"><table><thead><tr><th>股票</th><th class="n">持股数</th><th class="n">成本价</th><th class="n">现价</th><th class="n">市值</th><th class="n">浮动盈亏</th><th class="n">今日盈亏</th><th class="n">'+baseName+'</th><th></th></tr></thead><tbody>'+
+      rows.map(function(r){
+        var h=r.h,share=r.value!=null&&base>0?r.value/base*100:null;
+        return '<tr data-code="'+esc(h.code)+'"><td class="nm"><b>'+esc(h.name)+'</b><span>'+esc(h.code)+'</span></td>'+
+          '<td class="n" data-l="持股数">'+fmt(h.shares)+'</td>'+
+          '<td class="n" data-l="成本价">'+pf(h.cost_price)+'</td>'+
+          '<td class="n" data-l="现价">'+(r.price!=null?'<span class="'+cls(r.dayPct||0)+'">'+pf(r.price)+'</span>'+(r.dayPct!=null?'<small class="'+cls(r.dayPct)+'">'+pc(r.dayPct)+'</small>':''):dash)+'</td>'+
+          '<td class="n" data-l="市值">'+(r.value!=null?fmt(r.value):dash)+'</td>'+
+          '<td class="n" data-l="浮动盈亏">'+(r.pnl!=null?'<span class="'+cls(r.pnl)+'">'+sg(r.pnl)+'</span><small class="'+(r.pnlPct!=null?cls(r.pnlPct):'')+'">'+(r.pnlPct!=null?pc(r.pnlPct):'—')+'</small>':dash)+'</td>'+
+          '<td class="n" data-l="今日盈亏">'+(r.dayPnl!=null?'<span class="'+cls(r.dayPnl)+'">'+sg(r.dayPnl)+'</span>':dash)+'</td>'+
+          '<td class="n" data-l="'+baseName+'">'+(share!=null?share.toFixed(1)+'%<div class="bar"><i style="width:'+Math.min(share,100).toFixed(1)+'%"></i></div>':dash)+'</td>'+
+          '<td class="act"><button class="btn sm edit" type="button">修改</button><button class="btn sm danger del" type="button">删除</button></td></tr>';
+      }).join('')+'</tbody></table></div>';
+  }
+
+  /* 行情：打开页面取一次；之后页面在前台、且还有没收盘的行情，就每 10 秒取一次。取不到不影响持仓本身的显示 */
+  function loadQuotes(){
+    clearTimeout(timer);
+    if(!list.length){quotes={};$('qInfo').textContent='';render();return Promise.resolve()}
+    return req('api/holdings/quotes').then(function(r){
+      if(!r.ok){$('qInfo').textContent=detail(r.json,'行情暂时取不到')+'（市值和盈亏先不显示）';render();return}
+      quotes=r.json.quotes||{};render();
+      var qs=Object.keys(quotes).map(function(k){return quotes[k]}),last=qs.map(function(q){return q.quote_time||''}).sort().pop()||'';
+      var live=qs.some(function(q){return q.is_today&&!q.closed});
+      $('qInfo').textContent=last?'行情时间 '+last.slice(0,19).replace('T',' ')+(live?'，每 10 秒自动刷新':'，已收盘或非交易时间，不自动刷新'):'';
+      if(live)timer=setTimeout(function tick(){if(document.hidden)timer=setTimeout(tick,10000);else loadQuotes()},10000);
+    }).catch(function(){$('qInfo').textContent='行情暂时取不到（市值和盈亏先不显示）';render()});
+  }
+  function apply(j){list=j.holdings||[];cash=j.cash;if(document.activeElement!==$('cash'))$('cash').value=cash==null?'':cash}
+  function load(){
+    return req('api/holdings').then(function(r){
+      if(!r.ok)throw new Error(detail(r.json,'加载失败 '+r.status));
+      apply(r.json);render();return loadQuotes();
+    }).catch(function(e){say($('listMsg'),e.message,'bad');$('list').innerHTML=''});
+  }
+
+  /* 搜索：和股票管理页用同一个接口 */
+  function renderFound(){
+    $('found').className='';
+    $('found').innerHTML=results.length?'<ul class="found">'+results.map(function(r){
+      var held=list.some(function(h){return h.code===r.code});
+      return '<li><span class="code">'+esc(r.code)+'</span><span class="nm">'+esc(r.name)+'</span><span class="mk">'+esc(r.market||'')+'</span>'+
+        '<button class="btn sm '+(held?'':'primary ')+'pick" type="button" data-code="'+esc(r.code)+'">'+(held?'修改':'选这只')+'</button></li>';
+    }).join('')+'</ul>':'';
+  }
+  function search(now){
+    var q=$('q').value.replace(/\s+/g,''),m=$('addMsg'),seq=++lookSeq;
+    clearTimeout(lookTimer);
+    if(!q){results=[];renderFound();return say(m,now===true?'先输入代码、名称或拼音首字母。':'',now===true?'bad':'')}
+    if(!/^[0-9A-Za-z㐀-䶿一-鿿*]+$/.test(q)){results=[];renderFound();return say(m,'搜索词只能是数字、字母或汉字。','bad')}
+    say(m,'正在搜…');$('found').className='busy';
+    lookTimer=setTimeout(function(){
+      req('api/stocks/search?q='+encodeURIComponent(q)).then(function(r){
+        if(seq!==lookSeq)return;
+        if(!r.ok){results=[];renderFound();return say(m,detail(r.json,'搜索失败 '+r.status),'bad')}
+        results=r.json.results||[];renderFound();
+        say(m,results.length?'搜到 '+results.length+' 只，选一只填持股数和成本价：':'没有搜到「'+q+'」。只支持 A 股和场内 ETF。',results.length?'':'bad');
+      }).catch(function(){if(seq===lookSeq){results=[];renderFound();say(m,'搜索失败，请稍后再试。','bad')}});
+    },now===true?0:300);
+  }
+  function pick(code,name){
+    var h=list.filter(function(x){return x.code===code})[0];
+    picked={code:code,name:name||(h&&h.name)||code};
+    $('fWho').innerHTML=esc(picked.name)+'<span>'+esc(code)+'</span>'+(h?'<span>已持有，保存即修改</span>':'');
+    $('fShares').value=h?h.shares:'';$('fCost').value=h?h.cost_price:'';
+    $('form').hidden=false;$('fShares').focus();
+  }
+  function closeForm(){picked=null;$('form').hidden=true}
+  function save(){
+    var m=$('addMsg');if(!picked)return;
+    var sh=$('fShares').value.trim(),co=$('fCost').value.trim();
+    if(!/^\d+$/.test(sh)||+sh<=0)return say(m,'持股数要填大于 0 的整数。','bad');
+    if(co===''||!isFinite(+co))return say(m,'成本价要填数字。','bad');
+    $('fSave').disabled=true;say(m,'保存中…');
+    req('api/holdings/apply',{method:'POST',headers:JSONH,body:JSON.stringify({mode:'merge',source:'manual',items:[{code:picked.code,shares:+sh,cost_price:co}]})}).then(function(r){
+      if(!r.ok)throw new Error(detail(r.json,'保存失败 '+r.status));
+      var nm=picked.name;apply(r.json);closeForm();renderFound();say(m,'已保存 '+nm,'ok');render();return loadQuotes();
+    }).catch(function(e){say(m,e.message,'bad')}).then(function(){$('fSave').disabled=false});
+  }
+  function del(code){
+    var h=list.filter(function(x){return x.code===code})[0],m=$('listMsg');if(!h)return;
+    var ok=false;try{ok=confirm('从持仓里删除 '+h.name+'（'+h.code+'）？\n只是从持仓里去掉；这只股票还留在股票管理里，做T助手里的交易记录也不受影响。')}catch(e){}
+    if(!ok)return;
+    req('api/holdings/'+encodeURIComponent(code),{method:'DELETE'}).then(function(r){
+      if(!r.ok&&r.status!==404)throw new Error(detail(r.json,'删除失败 '+r.status));
+      say(m,'已删除 '+h.name,'ok');if(picked&&picked.code===code)closeForm();return load();
+    }).catch(function(e){say(m,e.message,'bad')});
+  }
+  function saveCash(){
+    var v=$('cash').value.trim(),m=$('cashMsg');
+    if(v!==''&&(!isFinite(+v)||+v<0)){cashTouched=true;m.textContent='要填不小于 0 的数字';m.className='x msg bad';return}
+    req('api/holdings/cash',{method:'PUT',headers:JSONH,body:JSON.stringify({cash:v===''?null:(+v).toFixed(2)})}).then(function(r){
+      if(!r.ok)throw new Error(detail(r.json,'保存失败 '+r.status));
+      cash=r.json.cash;cashTouched=false;render();
+    }).catch(function(e){cashTouched=true;m.textContent=e.message;m.className='x msg bad'});
+  }
+
+  $('cash').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();saveCash()}});
+  $('q').addEventListener('input',search);
+  $('q').addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.isComposing){e.preventDefault();search(true)}});
+  $('go').addEventListener('click',function(){search(true);$('q').focus()});
+  $('found').addEventListener('click',function(e){var b=e.target.closest('.pick');if(!b)return;var c=b.getAttribute('data-code'),r=results.filter(function(x){return x.code===c})[0];if(r)pick(c,r.name)});
+  $('fSave').addEventListener('click',save);
+  $('fCancel').addEventListener('click',closeForm);
+  ['fShares','fCost'].forEach(function(id){$(id).addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();save()}})});
+  $('cashSave').addEventListener('click',saveCash);
+  $('list').addEventListener('click',function(e){
+    var tr=e.target.closest('tr[data-code]');if(!tr)return;var c=tr.getAttribute('data-code');
+    if(e.target.closest('.del'))del(c);
+    else if(e.target.closest('.edit')){pick(c);$('form').scrollIntoView({block:'center',behavior:'smooth'})}
+  });
+  document.addEventListener('visibilitychange',function(){if(!document.hidden&&list.length)loadQuotes()});
+  /* ---- 截图识别（管理员）：缩图 → 识别 → 可改的预览表 → 用 dry_run 检查 → 保存（都走 api/holdings/apply，和手动录入同一套校验） ---- */
+  var ocr=[],OCR_MAX=170*1024,ocrSeq=0;
+  /* 上传前在浏览器里缩小：服务器一次请求只收 256k。从大到小试几档宽度和画质，第一个够小的就用 */
+  function shrink(file){
+    return new Promise(function(done,fail){
+      var img=new Image(),u=URL.createObjectURL(file);
+      img.onerror=function(){URL.revokeObjectURL(u);fail(new Error('这张图片打不开，换一张试试'))};
+      img.onload=function(){
+        URL.revokeObjectURL(u);
+        var ws=[1280,1080,900,760,640],qs=[0.85,0.7,0.55];
+        for(var i=0;i<ws.length;i++){
+          var w=Math.min(ws[i],img.naturalWidth),h=Math.round(img.naturalHeight*w/img.naturalWidth),c=document.createElement('canvas');
+          c.width=w;c.height=h;var g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,w,h);g.drawImage(img,0,0,w,h);
+          for(var k=0;k<qs.length;k++){var d=c.toDataURL('image/jpeg',qs[k]);if((d.length-23)*0.75<=OCR_MAX)return done(d)}
+        }
+        fail(new Error('这张图太长了，缩小后还是超过上限。请只截持仓列表那一段'));
+      };
+      img.src=u;
+    });
+  }
+  function ocrRender(){
+    $('ocrBox').hidden=!ocr.length;
+    $('ocrRows').innerHTML=ocr.map(function(r,i){
+      var cand=r.candidates&&r.candidates.length?'<br><select data-i="'+i+'" class="cand"><option value="">名称对不上唯一一只，选一个…</option>'+
+        r.candidates.map(function(c){return '<option value="'+esc(c.code)+'">'+esc(c.name)+'（'+esc(c.code)+'）</option>'}).join('')+'</select>':'';
+      return '<tr><td class="nm"><b>'+esc(r.name||'—')+'</b>'+(r.official&&r.official!==r.name?'<span>行情里叫：'+esc(r.official)+'</span>':'')+'</td>'+
+        '<td class="code" data-l="代码"><input type="text" class="code" data-i="'+i+'" data-k="code" maxlength="6" inputmode="numeric" value="'+esc(r.code)+'" aria-label="代码">'+cand+'</td>'+
+        '<td class="n" data-l="持股数"><input type="text" class="num" data-i="'+i+'" data-k="shares" inputmode="numeric" value="'+esc(r.shares)+'" aria-label="持股数"></td>'+
+        '<td class="n" data-l="成本价"><input type="text" class="num" data-i="'+i+'" data-k="cost_price" inputmode="decimal" value="'+esc(r.cost_price)+'" aria-label="成本价"></td>'+
+        '<td class="res '+(r.error?'bad':r.checked?'ok':'')+'">'+esc(r.error||(r.checked?'可以保存':'还没检查'))+'</td>'+
+        '<td class="act"><button class="btn sm danger" type="button" data-rm="'+i+'" title="这一行不要">×</button></td></tr>';
+    }).join('');
+  }
+  function ocrItems(){return ocr.map(function(r){return {code:r.code,shares:r.shares,cost_price:r.cost_price}})}
+  function ocrMark(rows){(rows||[]).forEach(function(x,i){if(!ocr[i])return;ocr[i].error=x.error||'';ocr[i].checked=!x.error;ocr[i].official=x.name||''})}
+  function ocrCheck(){
+    if(!ocr.length)return Promise.resolve(false);
+    var seq=++ocrSeq;say($('ocrMsg'),'检查中…');
+    return req('api/holdings/apply',{method:'POST',headers:JSONH,body:JSON.stringify({mode:'merge',source:'ocr',dry_run:true,items:ocrItems()})}).then(function(r){
+      if(seq!==ocrSeq)return false;                                    /* 期间又改过、又发起了一次检查：这次的结果过时了，不用 */
+      if(!r.ok||!r.json||!r.json.rows)throw new Error(detail(r.json,'检查失败 '+r.status));
+      ocrMark(r.json.rows);ocrRender();
+      var bad=ocr.filter(function(x){return x.error}).length;
+      say($('ocrMsg'),bad?'有 '+bad+' 行需要改，改完点「重新检查」。':'共 '+ocr.length+' 行，格式都没问题。请对照截图逐行核对数字，再保存。',bad?'bad':'ok');
+      return !bad;
+    }).catch(function(e){say($('ocrMsg'),e.message,'bad');return false});
+  }
+  function ocrRun(file){
+    var m=$('ocrMsg');ocr=[];ocrRender();$('ocrPick').disabled=true;say(m,'正在缩小图片…');
+    shrink(file).then(function(d){
+      say(m,'正在识别，通常要 5～20 秒…');
+      return req('api/holdings/recognize',{method:'POST',headers:JSONH,body:JSON.stringify({data:d})});
+    }).then(function(r){
+      if(!r.ok)throw new Error(detail(r.json,r.status===413?'图片太大了，请只截持仓列表那一段':'识别失败 '+r.status));
+      ocr=(r.json.items||[]).map(function(x){return {name:x.name||'',code:x.code||'',shares:x.shares||'',cost_price:x.cost_price||'',candidates:x.candidates||[],error:'',checked:false,official:''}});
+      if(!ocr.length){ocrRender();return say(m,'图里没有认出持仓。换一张清楚的、只含持仓列表的截图试试。','bad')}
+      ocrRender();return ocrCheck();
+    }).catch(function(e){say(m,e.message,'bad')}).then(function(){$('ocrPick').disabled=false;$('ocrFile').value=''});
+  }
+  function ocrSave(){
+    var m=$('ocrMsg'),mode=document.querySelector('input[name=ocrMode]:checked').value;
+    if(mode==='replace'){var ok=false;try{ok=confirm('用这 '+ocr.length+' 只整体替换现有持仓？\n现有持仓里不在这张表上的股票会从持仓里去掉（股票管理和交易记录不受影响）。')}catch(e){}if(!ok)return}
+    $('ocrSave').disabled=true;
+    ocrCheck().then(function(good){
+      if(!good||ocr.some(function(x){return !x.checked}))return;
+      say(m,'保存中…');
+      return req('api/holdings/apply',{method:'POST',headers:JSONH,body:JSON.stringify({mode:mode,source:'ocr',items:ocrItems()})}).then(function(r){
+        if(!r.ok){if(r.json&&r.json.rows){ocrMark(r.json.rows);ocrRender()}throw new Error(detail(r.json,'保存失败 '+r.status))}
+        var n=ocr.length;apply(r.json);ocr=[];ocrRender();render();say(m,'已保存 '+n+' 只持仓。','ok');return loadQuotes();
+      });
+    }).catch(function(e){say(m,e.message,'bad')}).then(function(){$('ocrSave').disabled=false});
+  }
+  $('ocrPick').addEventListener('click',function(){$('ocrFile').click()});
+  $('ocrFile').addEventListener('change',function(){var f=this.files&&this.files[0];if(f)ocrRun(f)});
+  $('ocrRows').addEventListener('input',function(e){
+    var t=e.target,i=+t.getAttribute('data-i'),k=t.getAttribute('data-k');if(!ocr[i]||!k)return;
+    ocr[i][k]=t.value.trim();ocr[i].checked=false;ocr[i].error='';ocrSeq++;                   /* 改过的行要重新检查；这里不重画，免得打断输入 */
+    var res=t.closest('tr').querySelector('.res');res.className='res';res.textContent='改过了，还没检查';
+  });
+  $('ocrRows').addEventListener('change',function(e){
+    var t=e.target;if(!t.classList.contains('cand')||!t.value)return;var i=+t.getAttribute('data-i');
+    if(ocr[i]){ocr[i].code=t.value;ocr[i].candidates=[];ocr[i].checked=false;ocr[i].error='';ocrRender();ocrCheck()}
+  });
+  $('ocrRows').addEventListener('click',function(e){var b=e.target.closest('[data-rm]');if(!b)return;ocr.splice(+b.getAttribute('data-rm'),1);ocrRender();if(ocr.length)ocrCheck();else say($('ocrMsg'),'')});
+  $('ocrCheck').addEventListener('click',ocrCheck);
+  $('ocrSave').addEventListener('click',ocrSave);
+  $('ocrCancel').addEventListener('click',function(){ocr=[];ocrRender();say($('ocrMsg'),'')});
+  if(window.T0_BOOT&&window.T0_BOOT.role==='admin')$('ocrCard').hidden=false;
+
+  var B=window.T0_BOOT;if(B&&B.user)$('who').textContent='当前账号：'+B.user+'（只显示你自己的持仓）';
+  load();
+})();
+</script>
+</body>
+</html>
