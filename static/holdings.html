@@ -85,6 +85,15 @@ table{width:100%;border-collapse:collapse;min-width:720px}
 th{font-size:12px;color:var(--ink2);font-weight:500;text-align:left;padding:0 8px 8px 0;white-space:nowrap}
 td{padding:10px 8px 10px 0;border-top:1px solid var(--line);vertical-align:middle;white-space:nowrap}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+/* 表头可以点着排序；手机上表头不显示，改用上面的下拉框 */
+th .sh{font:inherit;color:inherit;border:0;background:none;padding:2px 0;cursor:pointer;white-space:nowrap}
+th .sh+.sh{margin-left:6px}
+th .sh i{font-style:normal;font-size:9px;margin-left:3px;opacity:.45}
+th .sh:hover{color:var(--ink)}th .sh:hover i{opacity:.9}
+th .sh.on{color:var(--accent);font-weight:650}th .sh.on i{opacity:1}
+th .sh:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+.sortbox{display:none;flex-direction:row;align-items:center;gap:8px;margin:0 0 10px}
+.sortbox select{flex:1;min-width:0;font:inherit;font-size:14px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
 td.nm b{display:block;font-weight:650}td.nm span{font-size:12px;color:var(--ink2);font-variant-numeric:tabular-nums}
 td.n small{display:block;font-size:12px;color:var(--ink2)}
 td.n small.up{color:var(--up)}td.n small.down{color:var(--down)}
@@ -95,6 +104,7 @@ td.act{text-align:right;padding-right:0}td.act>*{margin-left:4px}td.nm{white-spa
 /* 手机上：一只股票一张卡片，不用左右滑 */
 @media (max-width:760px){
   table{min-width:0}thead{display:none}
+  .sortbox:not([hidden]){display:flex}
   tbody tr{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;padding:14px 0;border-top:1px solid var(--line)}
   tbody tr:first-child{border-top:0;padding-top:2px}
   td{display:block;border:0;padding:0;white-space:normal}
@@ -145,6 +155,15 @@ td.act{text-align:right;padding-right:0}td.act>*{margin-left:4px}td.nm{white-spa
 
     <div class="card">
       <h2>持仓明细<small id="count"></small></h2>
+      <label class="sortbox" id="sortBox" hidden>排序<select id="sortSel">
+        <option value="">录入的先后</option>
+        <option value="value:-1">市值 / 占比 从高到低</option><option value="value:1">市值 / 占比 从低到高</option>
+        <option value="dayPct:-1">今日涨跌幅 从高到低</option><option value="dayPct:1">今日涨跌幅 从低到高</option>
+        <option value="pnlPct:-1">浮动盈亏比例 从高到低</option><option value="pnlPct:1">浮动盈亏比例 从低到高</option>
+        <option value="pnl:-1">浮动盈亏金额 从高到低</option><option value="pnl:1">浮动盈亏金额 从低到高</option>
+        <option value="dayPnl:-1">今日盈亏 从高到低</option><option value="dayPnl:1">今日盈亏 从低到高</option>
+        <option value="shares:-1">持股数 从高到低</option><option value="cost:-1">成本价 从高到低</option><option value="name:1">股票代码</option>
+      </select></label>
       <div id="list"><div class="empty">加载中…</div></div>
       <div class="hint msg" id="listMsg" role="status" style="margin-top:8px"></div>
       <div class="hint" id="qInfo" style="margin-top:8px"></div>
@@ -203,6 +222,27 @@ td.act{text-align:right;padding-right:0}td.act>*{margin-left:4px}td.nm{white-spa
     }
     return o;
   }
+  /* 排序：点表头，第一下从高到低，第二下从低到高，第三下回到录入的先后顺序。取不到行情、算不出来的排在最后。记在浏览器里，下次打开还是这个顺序 */
+  var SORTS={name:'股票代码',shares:'持股数',cost:'成本价',dayPct:'今日涨跌幅',value:'市值',pnl:'浮动盈亏金额',pnlPct:'浮动盈亏比例',dayPnl:'今日盈亏'};
+  var sortKey='',sortDir=-1;
+  try{var sv=(localStorage.getItem('t0-holdings-sort')||'').split(':');if(SORTS[sv[0]]){sortKey=sv[0];sortDir=sv[1]==='1'?1:-1}}catch(e){}
+  function sortVal(r,k){return k==='name'?r.h.code:k==='shares'?r.h.shares:k==='cost'?r.h.cost_price:r[k]}
+  function sorted(rows){
+    if(!sortKey)return rows;
+    return rows.map(function(r,i){return [r,i]}).sort(function(a,b){
+      var x=sortVal(a[0],sortKey),y=sortVal(b[0],sortKey),nx=x==null,ny=y==null;
+      if(nx||ny)return nx&&ny?a[1]-b[1]:nx?1:-1;
+      var c=typeof x==='string'?(x<y?-1:x>y?1:0):x-y;
+      return c?c*sortDir:a[1]-b[1];
+    }).map(function(p){return p[0]});
+  }
+  function setSort(k,d){
+    if(d==null){if(sortKey!==k){sortKey=k;sortDir=k==='name'?1:-1}else if(sortDir===(k==='name'?1:-1))sortDir=-sortDir;else sortKey=''}
+    else{sortKey=k;sortDir=d}
+    try{localStorage.setItem('t0-holdings-sort',sortKey?sortKey+':'+sortDir:'')}catch(e){}
+    render();
+  }
+  function sh(k,label,title){var on=sortKey===k;return '<button type="button" class="sh'+(on?' on':'')+'" data-sort="'+k+'" title="'+(title||'点一下排序')+'"'+(on?' aria-pressed="true"':'')+'>'+label+'<i>'+(on?(sortDir<0?'▼':'▲'):'↕')+'</i></button>'}
   function render(){
     var rows=list.map(calc),priced=rows.filter(function(r){return r.value!=null});
     var value=0,cost=0,pnl=0,day=0,hasDay=false;
@@ -219,11 +259,12 @@ td.act{text-align:right;padding-right:0}td.act>*{margin-left:4px}td.nm{white-spa
     st('sPnl','浮动盈亏',priced.length?sg(pnl):'—',priced.length&&cost>0?pc(pnl/cost*100)+'（对持仓成本）':'',priced.length?cls(pnl):'');
     st('sDay','今日盈亏',hasDay?sg(day):'—',hasDay&&value-day>0?pc(day/(value-day)*100)+'（对昨日市值）':'今天的行情才有',hasDay?cls(day):'');
     var base=total!=null&&total>0?total:value,baseName=total!=null&&total>0?'占总资金':'占持仓';
-    $('count').textContent=rows.length?'共 '+rows.length+' 只':'';
+    $('count').textContent=rows.length?'共 '+rows.length+' 只'+(sortKey?'，按'+SORTS[sortKey]+(sortDir<0?'从高到低':'从低到高'):''):'';
+    $('sortSel').value=sortKey?sortKey+':'+sortDir:'';$('sortBox').hidden=rows.length<2;
     if(!rows.length){$('list').innerHTML='<div class="empty">还没有持仓。在左边搜一只股票，填上持股数和成本价。</div>';return}
     var dash='<span class="hint">—</span>';
-    $('list').innerHTML='<div class="tbl"><table><thead><tr><th>股票</th><th class="n">持股数</th><th class="n">成本价</th><th class="n">现价</th><th class="n">市值</th><th class="n">浮动盈亏</th><th class="n">今日盈亏</th><th class="n">'+baseName+'</th><th></th></tr></thead><tbody>'+
-      rows.map(function(r){
+    $('list').innerHTML='<div class="tbl"><table><thead><tr><th>'+sh('name','股票')+'</th><th class="n">'+sh('shares','持股数')+'</th><th class="n">'+sh('cost','成本价')+'</th><th class="n">'+sh('dayPct','现价 / 涨跌幅')+'</th><th class="n">'+sh('value','市值')+'</th><th class="n">'+sh('pnl','浮动盈亏')+sh('pnlPct','%','按盈亏比例排')+'</th><th class="n">'+sh('dayPnl','今日盈亏')+'</th><th class="n">'+sh('value',baseName)+'</th><th></th></tr></thead><tbody>'+
+      sorted(rows).map(function(r){
         var h=r.h,share=r.value!=null&&base>0?r.value/base*100:null;
         return '<tr data-code="'+esc(h.code)+'"><td class="nm"><b>'+esc(h.name)+'</b><span>'+esc(h.code)+'</span></td>'+
           '<td class="n" data-l="持股数">'+fmt(h.shares)+'</td>'+
@@ -328,7 +369,9 @@ td.act{text-align:right;padding-right:0}td.act>*{margin-left:4px}td.nm{white-spa
   $('fCancel').addEventListener('click',closeForm);
   ['fShares','fCost'].forEach(function(id){$(id).addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();save()}})});
   $('cashSave').addEventListener('click',saveCash);
+  $('sortSel').addEventListener('change',function(){var v=this.value.split(':');if(v[0])setSort(v[0],v[1]==='1'?1:-1);else{sortKey='';try{localStorage.setItem('t0-holdings-sort','')}catch(e){}render()}});
   $('list').addEventListener('click',function(e){
+    var sb=e.target.closest('[data-sort]');if(sb){setSort(sb.getAttribute('data-sort'));return}
     var tr=e.target.closest('tr[data-code]');if(!tr)return;var c=tr.getAttribute('data-code');
     if(e.target.closest('.del'))del(c);
     else if(e.target.closest('.edit')){pick(c);$('form').scrollIntoView({block:'center',behavior:'smooth'})}
