@@ -703,6 +703,7 @@ label.autochk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color
   var sgn=function(v,d){return (v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(d)};
   var ud=function(v){return v>0?'up':v<0?'down':''};            // 涨红跌绿（中国习惯）
   /* 只读展示：开盘价、实时价、涨跌幅。实时价的颜色看它比今日开盘价涨还是跌 */
+  function yiTxt(v){return v>=10000?(v/10000).toFixed(2)+' 万亿':(v>=100?v.toFixed(0):v.toFixed(1))+' 亿'}
   function renderQuote(){
     var o=num(S.openP),l=num(S.liveP),q=lastQuote,h='',chg='',chgCls='';
     $('openShow').textContent=o>0?pf(o):'—';
@@ -714,6 +715,9 @@ label.autochk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color
       chg='<span>'+sgn(d/q.prev_close*100,2)+'%　'+sgn(d,2)+'</span><small>今日涨跌（对昨收）</small>';chgCls=ud(d);
       if(o>0)h+='<span class="qs"><span class="k">较开盘价</span><b class="'+ud(l-o)+'">'+sgn((l-o)/o*100,2)+'%<small>'+sgn(l-o,2)+'</small></b></span>';
       if(q.turnover>0)h+='<span class="qs"><span class="k">今日换手率</span><b>'+q.turnover.toFixed(2)+'%</b></span>';
+      /* 市值：总市值为主，流通市值跟在后面的小字；一样大就只写一个 */
+      if(q.total_mcap_yi>0)h+='<span class="qs" title="总市值 = 现价 × 总股本；流通市值 = 现价 × 流通股本"><span class="k">总市值</span><b>'+yiTxt(q.total_mcap_yi)+
+        (q.free_mcap_yi>0&&Math.abs(q.free_mcap_yi-q.total_mcap_yi)>=0.01?'<small>流通 '+yiTxt(q.free_mcap_yi)+'</small>':'')+'</b></span>';
       /* 当天状态（震荡 / 单边）：按分时算，和 K线指标页图表上方那两个是同一套口径；鼠标放上去看依据 */
       if(dayS&&dayS.ready&&window.T0Ind){
         var NM=window.T0Ind.STATE_NAME,cl=function(r){return r.state==='up'?'up':r.state==='down'?'down':''};

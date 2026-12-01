@@ -66,7 +66,8 @@ def _num(s: str) -> float:
 
 def _pack(code: str, name: str, price: float, open_: float, prev: float, high: float, low: float,
           qtime: datetime | None, source: str, now: datetime,
-          limit_up: float = 0.0, limit_down: float = 0.0, turnover: float = 0.0) -> dict[str, Any]:
+          limit_up: float = 0.0, limit_down: float = 0.0, turnover: float = 0.0,
+          free_mcap: float = 0.0, total_mcap: float = 0.0) -> dict[str, Any]:
     if price <= 0:
         raise QuoteError("上游返回的价格不可用")
     is_today = bool(qtime and qtime.date() == now.astimezone(CN).date())
@@ -84,6 +85,9 @@ def _pack(code: str, name: str, price: float, open_: float, prev: float, high: f
         "limit_down": limit_down if limit_down > 0 else None,
         # 换手率（%）= 今天到此刻的成交量 ÷ 流通股本，上游算好的；备用源没有、或者不是今天的行情，就是 None
         "turnover": turnover if turnover > 0 and is_today else None,
+        # 市值（亿元）：总市值 = 现价 × 总股本，流通市值 = 现价 × 流通股本，上游算好的；备用源没有就是 None
+        "total_mcap_yi": total_mcap if total_mcap > 0 else None,
+        "free_mcap_yi": free_mcap if free_mcap > 0 else None,
     }
 
 
@@ -104,7 +108,8 @@ def parse_tencent(text: str, code: str, now: datetime) -> dict[str, Any]:
         pass
     lu, ld = (_num(f[47]), _num(f[48])) if len(f) > 48 else (0.0, 0.0)          # 第 47/48 项：涨停价、跌停价
     turnover = _num(f[38]) if len(f) > 38 else 0.0                                # 第 38 项：换手率（%）
-    return _pack(code, f[1], _num(f[3]), _num(f[5]), _num(f[4]), _num(f[33]), _num(f[34]), qtime, "tencent", now, lu, ld, turnover)
+    free_mcap, total_mcap = (_num(f[44]), _num(f[45])) if len(f) > 45 else (0.0, 0.0)   # 第 44/45 项：流通市值、总市值（亿元）
+    return _pack(code, f[1], _num(f[3]), _num(f[5]), _num(f[4]), _num(f[33]), _num(f[34]), qtime, "tencent", now, lu, ld, turnover, free_mcap, total_mcap)
 
 
 def parse_sina(text: str, code: str, now: datetime) -> dict[str, Any]:

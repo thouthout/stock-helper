@@ -218,3 +218,14 @@ def test_turnover_comes_from_tencent_field_38_and_only_for_todays_quote():
     assert quotes.parse_sina(SINA, "300364", NOW)["turnover"] is None                     # 备用源没有，不猜
     assert quotes.parse_tencent(TENCENT, "300364", NOW + timedelta(days=1))["turnover"] is None   # 昨天的行情：不当成今天的换手率
     assert quotes.parse_tencent(TENCENT.replace("~9.40~", "~~"), "300364", NOW)["turnover"] is None
+
+
+def test_market_caps_come_from_tencent_fields_44_and_45():
+    f = TENCENT.split('"')[1].split("~")
+    f += [""] * (46 - len(f))
+    f[44], f[45] = "169.30", "186.57"
+    q = quotes.parse_tencent('v_sz300364="' + "~".join(f) + '";', "300364", NOW)
+    assert q["free_mcap_yi"] == 169.30 and q["total_mcap_yi"] == 186.57
+    q = quotes.parse_tencent(TENCENT, "300364", NOW)                                        # 样本被截断、没有这两项
+    assert q["free_mcap_yi"] is None and q["total_mcap_yi"] is None
+    assert quotes.parse_sina(SINA, "300364", NOW)["total_mcap_yi"] is None                 # 备用源没有市值
