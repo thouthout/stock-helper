@@ -731,7 +731,7 @@ label.autochk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color
       if(q.total_mcap_yi>0)h+='<span class="qs" title="总市值 = 现价 × 总股本；流通市值 = 现价 × 流通股本"><span class="k">总市值</span><b>'+yiTxt(q.total_mcap_yi)+
         (q.free_mcap_yi>0&&Math.abs(q.free_mcap_yi-q.total_mcap_yi)>=0.01?'<small>流通 '+yiTxt(q.free_mcap_yi)+'</small>':'')+'</b></span>';
       /* 主力资金：净流入红、净流出绿；下面小字是流入和流出各多少，明细在卡片最下面那行 */
-      if(flowOk())h+='<span class="qs" title="'+esc(flowS.source_name)+'的口径：主力 = '+esc(flowS.main_is)+'，按委托单金额分档。各家软件算法不同，数字可能不一样"><span class="k">主力资金（东财）</span><b class="'+ud(flowS.main_net)+'">'+(flowS.main_net>=0?'净流入 ':'净流出 ')+money(flowS.main_net)+'</b></span>';
+      if(flowOk())h+='<span class="qs" title="'+esc(flowS.source_name)+'的口径：主力 = '+esc(flowS.main_is)+'。各家软件算法不同，和东方财富等软件的数字可能有小幅出入"><span class="k">主力资金（腾讯）</span><b class="'+ud(flowS.main_net)+'">'+(flowS.main_net>=0?'净流入 ':'净流出 ')+money(flowS.main_net)+'</b></span>';
       /* 当天状态（震荡 / 单边）：按分时算，和 K线指标页图表上方那两个是同一套口径；鼠标放上去看依据 */
       if(dayS&&dayS.ready&&window.T0Ind){
         var NM=window.T0Ind.STATE_NAME,cl=function(r){return r.state==='up'?'up':r.state==='down'?'down':''};
@@ -756,8 +756,8 @@ label.autochk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color
   }
   /* silent=true 是自动刷新：不闪"正在获取行情…"，不禁用按钮，也不动输入框（只更新行情展示和结果），免得打断你正在输入 */
   /* 当天状态（震荡 / 单边）：取分时来算。显示在顶部行情区；盘中还用来和你选的"市场环境"对照（提醒在风险提示里，收盘后不提醒）。取不到就不显示，不影响别的 */
-  /* 主力资金流向（东方财富口径）：今天到现在主力净流入或净流出多少、各档净额，和一分钟一个点的走势。一次请求全拿到。
-     盘中 45 秒取一次，收盘后 10 分钟一次；取不到（东方财富限制访问时会这样）就整块不显示，不拿别的来源顶替 */
+  /* 主力资金流向（腾讯财经口径）：今天到现在主力净流入或净流出多少、各档净额，和一分钟一个点的走势。一次请求全拿到。
+     盘中 45 秒取一次，收盘后 10 分钟一次；取不到就整块不显示，不拿别的来源顶替 */
   var flowS=null,flowAt=0,flowCode='';
   function money(v){var a=Math.abs(v);return a>=1e8?(a/1e8).toFixed(2)+' 亿':fmt(Math.round(a/1e4))+' 万'}
   function moneyS(v){return (v>0?'+':v<0?'−':'')+money(v)}
@@ -765,8 +765,8 @@ label.autochk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color
   function renderFlow(){
     var el=$('flowInfo'),f=flowS;
     if(!flowOk()){el.textContent='';return}
-    el.textContent='主力资金（'+f.source_name+'的口径，今天到 '+f.time+(f.stale?'，这是几分钟前取到的':'')+'）：'+(f.main_net>=0?'净流入 ':'净流出 ')+money(f.main_net)+
-      '；各档净额：'+f.tiers.map(function(t){return t.name+' '+moneyS(t.net)}).join('，')+'。主力 = '+f.main_is+'，是按委托单金额分档的统计，不等于机构；各家软件算法不同，数字可能不一样，不是买卖信号。';
+    el.textContent='主力资金（'+f.source_name+'的口径，今天到 '+f.time+(f.stale?'，这是几分钟前取到的':'')+'）：'+(f.main_net>=0?'净流入 ':'净流出 ')+money(f.main_net)+(f.main_in!=null?'（流入 '+money(f.main_in)+'，流出 '+money(f.main_out)+'）':'')+
+      '；各档净额：'+f.tiers.map(function(t){return t.name+' '+moneyS(t.net)}).join('，')+'。主力 = '+f.main_is+'，是按金额大小分档的统计，不等于机构；各家软件算法不同，主力净额和东方财富通常接近但不完全一样，超大单、大单各自的数可能差得多；不是买卖信号。';
   }
   /* 走势：两条线——主力净额（实线，零线上红下绿，带阴影）和小单净额（虚线，通常和主力反着走）。
      都是到那一分钟为止的累计：线往上走 = 这段时间净流入，往下走 = 净流出 */

@@ -170,10 +170,11 @@ def _fund_flow(args: dict[str, Any]) -> dict[str, Any]:
             "main_net_wan": wan(f["main_net"]), "main_direction": "净流入" if f["main_net"] > 0 else "净流出" if f["main_net"] < 0 else "持平",
             "main_force_means": f["main_is"], "net_by_order_size_wan": {t["name"]: wan(t["net"]) for t in f["tiers"]},
             "main_net_during_the_day_wan": [{"time": p["t"], "main_net": wan(p["main"])} for p in pick],
-            "note": "金额单位万元，都是当天到那个时间为止的累计净额（主动买入 − 主动卖出）。这是东方财富的口径：按委托单的金额分档，主力 = 超大单 + 大单。"
+            "main_in_wan": wan(f.get("main_in")), "main_out_wan": wan(f.get("main_out")),
+            "note": "金额单位万元，都是当天到那个时间为止的累计净额（流入 − 流出）。这是腾讯财经的口径：主力 = 超大单 + 大单。"
                     "先看 data_date 是不是今天，不是就说明这是上一个交易日的数。"
-                    "各家数据源算法不同，数字可能和别的软件不一样，引用时要说明是东方财富的口径。"
-                    "「主力」只是大额委托的意思，不等于机构；这不是买卖信号，也不能据此推断之后的涨跌。"}
+                    "各家数据源算法不同，主力净额和东方财富等软件通常接近但不完全一样，超大单和大单各自的数可能差得多；引用时要说明是腾讯财经的口径。"
+                    "「主力」只是大额的意思，不等于机构；这不是买卖信号，也不能据此推断之后的涨跌。"}
 
 
 def _position_size(args: dict[str, Any]) -> dict[str, Any]:

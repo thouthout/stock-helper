@@ -1,21 +1,19 @@
 """个股资金流向：今天到现在主力资金净流入（或净流出）多少，超大单 / 大单 / 中单 / 小单各自的净额，以及一分钟一个点的走势。只用标准库。
 
-数据来自东方财富的公开行情接口（一次请求同时拿到走势和当前的累计数）：
-    https://push2.eastmoney.com/api/qt/stock/fflow/kline/get?secid=<市场>.<代码>&klt=1&lmt=0&fields2=f51,f52,f53,f54,f55,f56
-    每行 "2026-12-02 09:31,主力,小单,中单,大单,超大单"，都是到那一分钟为止的累计净额（元），主力 = 超大单 + 大单。
-    secid 的市场：沪市是 1，深市和北交所是 0。
+数据来自腾讯自选股的行情接口（一次请求同时拿到走势和当前的累计数）：
+    https://proxy.finance.qq.com/cgi/cgi-bin/fundflow/hsfundtab?code=sz300364&type=todayFundTrend,todayFundFlow
+    todayFundTrend.minList 每分钟一个点（time 形如 202612020930），各项都是到那一分钟为止的累计净额（元），主力 = 超大单 + 大单。
 
-为什么用东方财富而不用新浪（2026-12-02 实测对比过）：
-  两家都是把成交按金额分档，但东方财富按「委托单」的大小分，新浪按「每一笔成交」的大小分。
-  大资金把一张大单拆成很多小额成交时，新浪会把它算进小单，结果能和东方财富差出十倍、甚至方向相反
-  （中文在线 12-02：东方财富主力净流出 1.09 亿，新浪算出净流入 0.67 亿）。主流行情软件用的是按委托单的口径，所以这里只用东方财富，
-  取不到时宁可不显示，也不拿新浪的数顶上——方向都可能相反的数，放上去只会误导。
+为什么用它（2026-12-02 实测对比过三家）：
+  - 新浪：按每一笔成交的金额分档，和主流软件能差出十倍、甚至方向相反（中文在线 12-02：新浪算出净流入 0.67 亿，东方财富净流出 1.09 亿）。不用。
+  - 东方财富：主流软件的口径，但它的资金流向接口拒绝服务器的连接，取不到。
+  - 腾讯：五只股票收盘后对比，主力净额和东方财富方向全部一致，四只差 1% 左右，一只差 14%；中单、小单也接近。
+    超大单和大单各自的数两家差得多（只是加起来差不多），所以这两档的细分只能当参考。
+  取不到时整块不显示，不拿别的来源顶替。
 
-这个接口对请求很敏感：短时间内请求多了会直接断开连接，机房 IP 更容易被拒。所以这里用得很克制：
-  每只股票的结果缓存 45 秒（收盘后 10 分钟）；失败一次就歇 60 秒不再请求；歇着的时候如果有 5 分钟内的旧结果，先把旧的给出去并标上 stale。
-  被拒绝时不换身份、不绕路去试，等它自己恢复。
+访问得克制：每只股票的结果缓存 45 秒（收盘后 10 分钟）；失败一次就歇 60 秒不再请求；歇着的时候如果有 5 分钟内的旧结果，先把旧的给出去并标上 stale。
 
-「主力」只是「大额委托」的意思，不等于机构或某一类资金；这是一个统计口径，不是买卖信号。
+「主力」只是「大额」的意思，不等于机构或某一类资金；这是一个统计口径，不是买卖信号。
 """
 from __future__ import annotations
 
@@ -26,10 +24,10 @@ from typing import Any
 
 from .quotes import QuoteError, _http_get, market_prefix
 
-URL = ("https://push2.eastmoney.com/api/qt/stock/fflow/kline/get?secid={secid}&klt=1&lmt=0"
-       "&fields1=f1,f2,f3,f7&fields2=f51,f52,f53,f54,f55,f56&ut=b2884a393a59ad64002292a3e90d46a5")
-HEADERS = {"User-Agent": "Mozilla/5.0", "Referer": "https://quote.eastmoney.com/"}
-SOURCE_NAME = "东方财富"
+URL = "https://proxy.finance.qq.com/cgi/cgi-bin/fundflow/hsfundtab?code={sym}&type=todayFundTrend,todayFundFlow"
+HEADERS = {"User-Agent": "Mozilla/5.0"}
+SOURCE_NAME = "腾讯财经"
+BUSY = "资金流向暂时取不到，过一会儿再看"
 CACHE_TTL = 45.0
 CLOSED_TTL = 600.0
 REST_SECONDS = 60.0              # 失败之后歇多久再请求
@@ -40,35 +38,52 @@ _cache: dict[str, tuple[float, float, dict[str, Any]]] = {}     # 代码 → (�
 _rest_until: dict[str, float] = {}
 
 
+def _num(v: Any) -> float:
+    return float(str(v).strip())
+
+
 def parse(text: str, code: str) -> dict[str, Any]:
     try:
         d = json.loads(text).get("data")
     except Exception:
         raise QuoteError("资金流向的数据格式不对，暂时取不到")
-    if not isinstance(d, dict) or str(d.get("code") or "") != code:
+    if not isinstance(d, dict):
+        raise QuoteError("没有查到这只股票的资金流向", not_found=True)
+    trend, today = d.get("todayFundTrend") or {}, d.get("todayFundFlow") or {}
+    if str(trend.get("stockCode") or "")[2:] != code:
         raise QuoteError("没有查到这只股票的资金流向", not_found=True)
     pts: list[dict[str, Any]] = []
     day = ""
-    for line in d.get("klines") or []:
-        f = str(line).split(",")
-        if len(f) < 6 or len(f[0]) != 16:
+    for r in trend.get("minList") or []:
+        t = str((r or {}).get("time") or "")
+        if len(t) != 12 or not t.isdigit():
             continue
         try:
-            main, small, medium, large, sup = (float(x) for x in f[1:6])
-        except ValueError:
+            main, sup, large, medium, small = (_num(r[k]) for k in ("MainNetInflow", "SuperNetInflow", "BigNetInflow", "NormalNetInflow", "SmallNetInflow"))
+        except (KeyError, ValueError):
             continue
-        if abs(main - (large + sup)) > max(2.0, abs(main) * 1e-6):       # 主力应该正好等于超大单 + 大单；对不上说明列的顺序变了，这份数据不能用
+        if abs(main - (large + sup)) > max(2.0, abs(main) * 1e-6):       # 主力应该正好等于超大单 + 大单；对不上说明字段的意思变了，这份数据不能用
             raise QuoteError("资金流向的数据格式不对，暂时取不到")
-        if f[0][:10] != day:
-            day, pts = f[0][:10], []                                      # 只要最新那一天的
-        pts.append({"t": f[0][11:16], "main": round(main), "super": round(sup), "large": round(large), "medium": round(medium), "small": round(small)})
+        d8 = "%s-%s-%s" % (t[:4], t[4:6], t[6:8])
+        if d8 != day:
+            if d8 < day:
+                continue
+            day, pts = d8, []                                             # 只要最新那一天的
+        pts.append({"t": t[8:10] + ":" + t[10:12], "main": round(main), "super": round(sup), "large": round(large), "medium": round(medium), "small": round(small)})
     if not pts:
         raise QuoteError("这只股票今天还没有资金流向数据")
     last = pts[-1]
-    return {"code": code, "name": str(d.get("name") or "").replace(" ", ""), "date": day, "time": last["t"], "closed": last["t"] >= "15:00",
-            "main_net": last["main"], "main_is": "超大单 + 大单",
-            "tiers": [{"name": n, "net": last[k]} for n, k in (("超大单", "super"), ("大单", "large"), ("中单", "medium"), ("小单", "small"))],
-            "points": pts, "source": "eastmoney", "source_name": SOURCE_NAME, "stale": False}
+    out = {"code": code, "name": "", "date": day, "time": last["t"], "closed": last["t"] >= "15:00",
+           "main_net": last["main"], "main_is": "超大单 + 大单", "main_in": None, "main_out": None,
+           "tiers": [{"name": n, "net": last[k]} for n, k in (("超大单", "super"), ("大单", "large"), ("中单", "medium"), ("小单", "small"))],
+           "points": pts, "source": "tencent", "source_name": SOURCE_NAME, "stale": False}
+    try:                                                                  # 流入、流出分开的数是另一段里的；只有和走势的最后一个点对得上（是同一时刻的）才用
+        mi, mo = _num(today["mainIn"]), _num(today["mainOut"])
+        if abs((mi - mo) - last["main"]) <= max(2.0, abs(last["main"]) * 0.002):
+            out["main_in"], out["main_out"] = round(mi), round(mo)
+    except (KeyError, ValueError, TypeError):
+        pass
+    return out
 
 
 def get_flow(code: str) -> dict[str, Any]:
@@ -80,14 +95,14 @@ def get_flow(code: str) -> dict[str, Any]:
         hit = _cache.get(code)
         if hit and hit[0] > mono:
             return hit[2]
-        resting = _rest_until.get("em", 0) > mono
+        resting = _rest_until.get("tx", 0) > mono
     old = dict(hit[2], stale=True) if hit and mono - hit[1] <= STALE_OK else None
     if resting:
         if old:
             return old
-        raise QuoteError("东方财富的资金流向暂时取不到（它限制了访问），过一会儿再看")
+        raise QuoteError(BUSY)
     try:
-        result = parse(_http_get(URL.format(secid=("1." if pre == "sh" else "0.") + code), HEADERS, "utf-8"), code)
+        result = parse(_http_get(URL.format(sym=pre + code), HEADERS, "utf-8"), code)
     except QuoteError as e:
         if e.not_found:
             raise
@@ -96,10 +111,10 @@ def get_flow(code: str) -> dict[str, Any]:
         raise
     except Exception:
         with _lock:
-            _rest_until["em"] = time.monotonic() + REST_SECONDS
+            _rest_until["tx"] = time.monotonic() + REST_SECONDS
         if old:
             return old
-        raise QuoteError("东方财富的资金流向暂时取不到（它限制了访问），过一会儿再看")
+        raise QuoteError(BUSY)
     with _lock:
         if len(_cache) > 300:
             _cache.clear()

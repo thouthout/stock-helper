@@ -1,4 +1,4 @@
-"""个股资金流向（东方财富口径）：解析、克制地访问（缓存、失败后歇一会儿、旧结果先顶上）、接口、AI 助手工具。上游全部打桩，不访问网络。"""
+"""个股资金流向（腾讯财经口径）：解析、克制地访问（缓存、失败后歇一会儿、旧结果先顶上）、接口、AI 助手工具。上游全部打桩，不访问网络。"""
 import json
 
 import pytest
@@ -12,8 +12,18 @@ ROWS = ["2026-12-02 09:31,-7068466.0,5095303.0,1973163.0,-3010732.0,-4057734.0",
         "2026-12-02 15:00,-109013698.0,86497183.0,22516515.0,-44214467.0,-64799231.0"]
 
 
-def body(rows=ROWS, code="300364"):
-    return json.dumps({"rc": 0, "data": {"code": code, "market": 0, "name": "中文在线", "klines": rows}})
+def body(rows=ROWS, code="300364", sym=None, today=None):
+    """测试里的行沿用「日期 时间,主力,小单,中单,大单,超大单」的写法，这里转成腾讯接口的样子"""
+    sym = sym or ("sh" if code[0] == "6" else "sz") + code
+    mins = []
+    for r in rows:
+        f = r.split(",")
+        if len(f) < 6:
+            mins.append({"time": r})
+            continue
+        mins.append({"time": f[0].replace("-", "").replace(" ", "").replace(":", ""), "Price": "23.98", "MainNetInflow": f[1].replace(".0", ""), "SmallNetInflow": f[2].replace(".0", ""),
+                     "NormalNetInflow": f[3].replace(".0", ""), "BigNetInflow": f[4].replace(".0", ""), "SuperNetInflow": f[5].replace(".0", "")})
+    return json.dumps({"code": 0, "data": {"todayFundTrend": {"stockCode": sym, "minList": mins}, "todayFundFlow": today or {"stockCode": sym, "mainIn": "561642899", "mainOut": "670656597"}}})
 
 
 @pytest.fixture(autouse=True)
@@ -31,8 +41,9 @@ def test_last_minute_is_the_running_total_and_main_force_is_super_plus_large():
     assert {t["name"]: t["net"] for t in f["tiers"]} == {"超大单": -64799231, "大单": -44214467, "中单": 22516515, "小单": 86497183}
     assert f["tiers"][0]["net"] + f["tiers"][1]["net"] == f["main_net"] and f["main_is"] == "超大单 + 大单"
     assert [p["t"] for p in f["points"]] == ["09:31", "13:01", "15:00"] and f["points"][0] == {"t": "09:31", "main": -7068466, "super": -4057734, "large": -3010732, "medium": 1973163, "small": 5095303}
-    assert f["source_name"] == "东方财富" and f["stale"] is False and f["name"] == "中文在线"
-    assert fundflow.parse(body(ROWS[:2]), "300364")["closed"] is False
+    assert f["source_name"] == "腾讯财经" and f["stale"] is False and (f["main_in"], f["main_out"]) == (561642899, 670656597)
+    early = fundflow.parse(body(ROWS[:2]), "300364")
+    assert early["closed"] is False and early["main_in"] is None                # 流入流出和走势的最后一点对不上（不是同一时刻的），就不给
 
 
 def test_only_the_latest_day_is_kept_and_a_changed_column_order_is_refused():
@@ -42,7 +53,7 @@ def test_only_the_latest_day_is_kept_and_a_changed_column_order_is_refused():
         fundflow.parse(body(["2026-12-02 09:31,-7068466.0,5095303.0,1973163.0,-3010732.0,-999.0"]), "300364")
 
 
-@pytest.mark.parametrize("text", ["", "not json", "{}", json.dumps({"data": None}), body(code="000001"), body(rows=[]), body(rows=["bad"]), body(rows=["2026-12-02 09:31,a,b,c,d,e"])])
+@pytest.mark.parametrize("text", ["", "not json", "{}", json.dumps({"data": None}), body(code="000001"), body(rows=[]), body(rows=["bad"]), body(rows=["2026-12-02 09:31,a,b,c,d,e"]), json.dumps({"data": {"todayFundTrend": None}})])
 def test_missing_or_wrong_data_is_rejected(text):
     with pytest.raises(QuoteError):
         fundflow.parse(text, "300364")
@@ -52,13 +63,13 @@ def test_requests_are_cached_and_the_market_number_is_right(monkeypatch):
     urls = []
 
     def fake(url, headers, enc):
-        urls.append(url.split("secid=")[1].split("&")[0])
-        assert headers.get("Referer") and "klt=1" in url
-        return body(code="600519") if "1.600519" in url else body()
+        urls.append(url.split("code=")[1].split("&")[0])
+        assert url.startswith("https://proxy.finance.qq.com/") and "todayFundTrend" in url
+        return body(code="600519") if "sh600519" in url else body()
 
     monkeypatch.setattr(fundflow, "_http_get", fake)
     fundflow.get_flow("300364"); fundflow.get_flow("300364"); fundflow.get_flow("600519")
-    assert urls == ["0.300364", "1.600519"]                                       # 深市 0，沪市 1；同一只第二次走缓存
+    assert urls == ["sz300364", "sh600519"]                                      # 同一只第二次走缓存
     with pytest.raises(QuoteError):
         fundflow.get_flow("AAPL")
 
@@ -86,7 +97,7 @@ def test_after_a_refusal_it_rests_and_serves_the_recent_result_marked_stale(monk
     assert fundflow.get_flow("300364")["stale"] is True and calls == ["ok", "refused"]                     # 歇着：不再去敲
     with pytest.raises(QuoteError) as e:
         fundflow.get_flow("600519")                                                # 别的股票没有旧结果，也不去敲
-    assert "限制了访问" in str(e.value) and calls == ["ok", "refused"]
+    assert "暂时取不到" in str(e.value) and calls == ["ok", "refused"]
     clock[0] += fundflow.STALE_OK                                                  # 旧结果也太旧了，歇够了：再试一次，还是被拒 → 报错
     with pytest.raises(QuoteError):
         fundflow.get_flow("300364")
@@ -118,13 +129,14 @@ def test_endpoint_needs_login_and_reports_errors(client, monkeypatch):
     monkeypatch.setattr(fundflow, "_http_get", refused)
     assert client.get("/api/fundflow", params={"code": "300364"}).status_code == 502
     page = client.get("/").text
-    assert "fundflow?code=" in page and "主力资金（东财）" in page and "fundflow/trend" not in page      # 页面只按东财口径显示，不再单独取走势
+    assert "fundflow?code=" in page and "主力资金（腾讯）" in page and "东财）" not in page and "fundflow/trend" not in page      # 页面只按东财口径显示，不再单独取走势
 
 
 def test_assistant_tool_says_outflow_names_the_source_and_samples_the_day(monkeypatch):
     monkeypatch.setattr(fundflow, "_http_get", lambda url, headers, enc: body())
     t = agent_tools.build("alice")["get_fund_flow"].fn({"code": "300364"})
-    assert (t["source"], t["main_net_wan"], t["main_direction"], t["data_date"], t["data_time"]) == ("东方财富", -10901.4, "净流出", "2026-12-02", "15:00")
+    assert (t["source"], t["main_net_wan"], t["main_direction"], t["data_date"], t["data_time"]) == ("腾讯财经", -10901.4, "净流出", "2026-12-02", "15:00")
     assert t["net_by_order_size_wan"] == {"超大单": -6479.9, "大单": -4421.4, "中单": 2251.7, "小单": 8649.7}
     assert [p["time"] for p in t["main_net_during_the_day_wan"]] == ["09:31", "13:01", "15:00"]
-    assert "不等于机构" in t["note"] and "东方财富的口径" in t["note"] and "data_date" in t["note"]
+    assert "不等于机构" in t["note"] and "腾讯财经的口径" in t["note"] and "data_date" in t["note"]
+    assert (t["main_in_wan"], t["main_out_wan"]) == (56164.3, 67065.7)
