@@ -23,7 +23,9 @@ def body(rows=ROWS, code="300364", sym=None, today=None):
             continue
         mins.append({"time": f[0].replace("-", "").replace(" ", "").replace(":", ""), "Price": "23.98", "MainNetInflow": f[1].replace(".0", ""), "SmallNetInflow": f[2].replace(".0", ""),
                      "NormalNetInflow": f[3].replace(".0", ""), "BigNetInflow": f[4].replace(".0", ""), "SuperNetInflow": f[5].replace(".0", "")})
-    return json.dumps({"code": 0, "data": {"todayFundTrend": {"stockCode": sym, "minList": mins}, "todayFundFlow": today or {"stockCode": sym, "mainIn": "561642899", "mainOut": "670656597"}}})
+    return json.dumps({"code": 0, "data": {"todayFundTrend": {"stockCode": sym, "minList": mins}, "todayFundFlow": today or {"stockCode": sym, "mainIn": "561642899", "mainOut": "670656597"},
+                                           "historyFundFlow": {"oneDayKlineList": [{"date": "2026-12-01", "mainNetIn": "-324650177", "price": "23.85", "avgIn": "1"}, {"date": "2026-11-30", "mainNetIn": "-8111208", "price": "24.9"},
+                                                                                   {"date": "2026-12-02", "mainNetIn": "1", "price": "1"}, {"date": "bad"}, {"mainNetIn": "x"}]}}})
 
 
 @pytest.fixture(autouse=True)
@@ -42,6 +44,8 @@ def test_last_minute_is_the_running_total_and_main_force_is_super_plus_large():
     assert f["tiers"][0]["net"] + f["tiers"][1]["net"] == f["main_net"] and f["main_is"] == "超大单 + 大单"
     assert [p["t"] for p in f["points"]] == ["09:31", "13:01", "15:00"] and f["points"][0] == {"t": "09:31", "main": -7068466, "super": -4057734, "large": -3010732, "medium": 1973163, "small": 5095303}
     assert f["source_name"] == "腾讯财经" and f["stale"] is False and (f["main_in"], f["main_out"]) == (561642899, 670656597)
+    assert f["days"] == [{"date": "2026-11-30", "main": -8111208, "price": 24.9}, {"date": "2026-12-01", "main": -324650177, "price": 23.85},
+                         {"date": "2026-12-02", "main": -109013698, "price": None}]         # 按日期排好；今天用走势的最后一个点，不用历史段里的
     early = fundflow.parse(body(ROWS[:2]), "300364")
     assert early["closed"] is False and early["main_in"] is None                # 流入流出和走势的最后一点对不上（不是同一时刻的），就不给
 
@@ -129,7 +133,7 @@ def test_endpoint_needs_login_and_reports_errors(client, monkeypatch):
     monkeypatch.setattr(fundflow, "_http_get", refused)
     assert client.get("/api/fundflow", params={"code": "300364"}).status_code == 502
     page = client.get("/").text
-    assert "fundflow?code=" in page and "主力资金（腾讯）" in page and "东财）" not in page and "fundflow/trend" not in page      # 页面只按东财口径显示，不再单独取走势
+    assert "fundflow?code=" in page and "setFlowMode" in page and "主力资金（腾讯）" in page and "东财）" not in page and "fundflow/trend" not in page      # 页面只按东财口径显示，不再单独取走势
 
 
 def test_assistant_tool_says_outflow_names_the_source_and_samples_the_day(monkeypatch):
@@ -139,4 +143,4 @@ def test_assistant_tool_says_outflow_names_the_source_and_samples_the_day(monkey
     assert t["net_by_order_size_wan"] == {"超大单": -6479.9, "大单": -4421.4, "中单": 2251.7, "小单": 8649.7}
     assert [p["time"] for p in t["main_net_during_the_day_wan"]] == ["09:31", "13:01", "15:00"]
     assert "不等于机构" in t["note"] and "腾讯财经的口径" in t["note"] and "data_date" in t["note"]
-    assert (t["main_in_wan"], t["main_out_wan"]) == (56164.3, 67065.7)
+    assert (t["main_in_wan"], t["main_out_wan"]) == (56164.3, 67065.7) and t["main_net_by_day_wan"][-2:] == [{"date": "2026-12-01", "main_net": -32465.0}, {"date": "2026-12-02", "main_net": -10901.4}]

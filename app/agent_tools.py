@@ -171,6 +171,7 @@ def _fund_flow(args: dict[str, Any]) -> dict[str, Any]:
             "main_force_means": f["main_is"], "net_by_order_size_wan": {t["name"]: wan(t["net"]) for t in f["tiers"]},
             "main_net_during_the_day_wan": [{"time": p["t"], "main_net": wan(p["main"])} for p in pick],
             "main_in_wan": wan(f.get("main_in")), "main_out_wan": wan(f.get("main_out")),
+            "main_net_by_day_wan": [{"date": x["date"], "main_net": wan(x["main"])} for x in f.get("days", [])[-10:]],
             "note": "金额单位万元，都是当天到那个时间为止的累计净额（流入 − 流出）。这是腾讯财经的口径：主力 = 超大单 + 大单。"
                     "先看 data_date 是不是今天，不是就说明这是上一个交易日的数。"
                     "各家数据源算法不同，主力净额和东方财富等软件通常接近但不完全一样，超大单和大单各自的数可能差得多；引用时要说明是腾讯财经的口径。"
@@ -225,7 +226,7 @@ def _base(user: str) -> dict[str, Tool]:
                                   "kelly_pct": {**num, "description": "选填：凯利公式算出的理论比例（%），只做上限对照"},
                                   "add_prices": {"type": "array", "items": num, "description": "选填：已经加仓或打算加仓的价格，按先后顺序"}},
                                "required": ["equity", "risk_pct", "entry"], "additionalProperties": False}, _position_size),
-        "get_fund_flow": Tool("查资金流向", "一只股票今天到现在的主力资金净流入或净流出多少，超大单、大单、中单、小单各自的净额，以及当天几个时点的主力净额。用户问主力资金、资金流入流出时用。",
+        "get_fund_flow": Tool("查资金流向", "一只股票今天到现在的主力资金净流入或净流出多少，超大单、大单、中单、小单各自的净额，当天几个时点的主力净额，以及最近 10 个交易日每天的主力净额。用户问主力资金、资金流入流出时用。",
                               {"type": "object", "properties": {"code": CODE_ARG}, "required": ["code"], "additionalProperties": False}, _fund_flow),
         "calc_breadth": Tool("算市场广度", "把涨、平、跌三个家数（从 get_market 取）换算成市场广度（上涨家数占比）和所在档位。",
                              {"type": "object", "properties": {"up_count": {"type": "integer"}, "flat_count": {"type": "integer"}, "down_count": {"type": "integer"}},
