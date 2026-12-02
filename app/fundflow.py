@@ -119,3 +119,69 @@ def get_flow(code: str) -> dict[str, Any]:
                 _cache[code] = (time.monotonic() + CACHE_TTL, result)
             return result
     raise last or QuoteError("资金流向暂时取不到")
+
+
+# ---------------------------------------------------------------- 当天的走势（一分钟一个点）
+TREND_URL = "https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/MoneyFlow.ssx_ggzj_fszs?daima={sym}&num=300"      # 不带 num 只给最近 60 分钟；一天最多 241 分钟
+TREND_TTL = 30.0
+MIN_RATIO = 0.002                # 净额占成交额的比例小于这个数时，用它反推成交额会很不准，改用别的办法估
+
+
+def parse_trend(text: str, code: str) -> dict[str, Any]:
+    """新浪的分时资金流向：[条数, [每分钟一行，最新的在前]]。每行是到那一分钟为止的累计：
+        inamount / outamount   全部单子的主动买入 / 主动卖出（元）
+        netamount              全部单子的净额 = 买入 − 卖出
+        ratioamount            净额 ÷ 成交额
+        r0_ratio / r3_ratio    特大单净额、散单净额 各占成交额的比例
+    所以特大单净额 = r0_ratio × 成交额，成交额 = netamount ÷ ratioamount（已用当天收盘的数核对过，和汇总接口的特大单净额一致）。
+    大单（主力的另一半）在这个接口里没有单独的数，所以走势只能画特大单和全部单子两条线，画不出「主力 = 特大单 + 大单」那条。"""
+    try:
+        d = json.loads(text)
+        rows = d[1] if isinstance(d, list) and len(d) == 2 and isinstance(d[1], list) else None
+    except Exception:
+        rows = None
+    if rows is None:
+        raise QuoteError("资金流向走势的数据格式不对，暂时取不到")
+    if not rows:
+        raise QuoteError("这只股票今天还没有资金流向走势")
+    raw = []
+    for r in rows:
+        if not isinstance(r, dict):
+            continue
+        t, net, ratio, r0, r3 = str(r.get("ticktime") or "")[:5], _num(r.get("netamount")), _num(r.get("ratioamount")), _num(r.get("r0_ratio")), _num(r.get("r3_ratio"))
+        gross = (_num(r.get("inamount")) or 0) + (_num(r.get("outamount")) or 0)
+        if len(t) != 5 or t[2] != ":" or net is None or t > "15:00":
+            continue
+        raw.append({"t": t, "net": net, "ratio": ratio, "r0": r0, "r3": r3, "gross": gross, "price": _num(r.get("trade")), "day": str(r.get("opendate") or "")})
+    if not raw:
+        raise QuoteError("这只股票今天还没有资金流向走势")
+    day = max(x["day"] for x in raw)                       # 万一混进了前一天的行：只要最新那一天的
+    raw = sorted((x for x in raw if x["day"] == day), key=lambda x: x["t"])
+    # 成交额：净额占比够大时直接反推；太小时（净额接近 0）用「买入 + 卖出」乘上当天这两者的典型倍数来估
+    factors = sorted(x["net"] / x["ratio"] / x["gross"] for x in raw if x["ratio"] and abs(x["ratio"]) >= MIN_RATIO and x["gross"] > 0)
+    k = factors[len(factors) // 2] if factors else 1.0
+    pts = []
+    for x in raw:
+        turnover = x["net"] / x["ratio"] if x["ratio"] and abs(x["ratio"]) >= MIN_RATIO else x["gross"] * k
+        pts.append({"t": x["t"], "net": round(x["net"]), "big": None if x["r0"] is None else round(x["r0"] * turnover),
+                    "small": None if x["r3"] is None else round(x["r3"] * turnover), "price": x["price"]})
+    return {"code": code, "date": day, "points": pts, "source": "sina", "source_name": SOURCE_NAME["sina"],
+            "lines": {"big": "特大单净额", "net": "全部单子净额", "small": "散单净额"}}
+
+
+def get_trend(code: str) -> dict[str, Any]:
+    if market_prefix(code) is None:
+        raise QuoteError("只支持 6 位数字的 A 股 / ETF 代码")
+    key = "trend:" + code
+    with _lock:
+        hit = _cache.get(key)
+        if hit and hit[0] > time.monotonic():
+            return hit[1]
+    try:
+        text = _http_get(TREND_URL.format(sym=market_prefix(code) + code), {"Referer": "https://finance.sina.com.cn", **UA}, "gbk")     # type: ignore[operator]
+    except Exception:
+        raise QuoteError("资金流向走势暂时取不到")
+    result = parse_trend(text, code)
+    with _lock:
+        _cache[key] = (time.monotonic() + TREND_TTL, result)
+    return result

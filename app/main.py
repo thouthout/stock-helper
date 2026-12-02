@@ -831,6 +831,12 @@ def get_fundflow(code: CodeQ, user: str = Depends(current_user)):
     return _market_data(code, user, fundflow.get_flow)
 
 
+@app.get("/api/fundflow/trend")
+def get_fundflow_trend(code: CodeQ, user: str = Depends(current_user)):
+    """当天资金流向的走势，一分钟一个点：特大单净额、全部单子净额、散单净额（新浪财经口径，都是到那一分钟为止的累计）。"""
+    return _market_data(code, user, fundflow.get_trend)
+
+
 # ---- 我的持仓：当前持有的股票（持股数 + 成本价）。手动录入、文件导入、图片识别都走 /api/holdings/apply 这一个写入口
 class HoldingsApplyIn(BaseModel):
     mode: Literal["merge", "replace"] = "merge"           # merge：只新增 / 更新提交的这几只；replace：用提交的这批整体替换现有持仓

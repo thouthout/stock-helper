@@ -171,6 +171,16 @@ details[open] summary{margin-bottom:12px}
 .qs{display:flex;flex-direction:column;gap:2px}
 .qs .k{font-size:12px;color:var(--ink2)}
 .qs b{font-size:18px;font-weight:650;line-height:1.7}
+.flowchart{position:relative;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.flowchart[hidden]{display:none}
+.flowchart .fh{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;font-size:12px;color:var(--ink2);margin-bottom:4px}
+.flowchart .fh b{color:var(--ink);font-size:13px}
+.flowchart .fh i{font-style:normal;display:inline-flex;align-items:center;gap:5px}
+.flowchart .fh i::before{content:"";width:14px;height:0;border-top:2px solid var(--ink)}
+.flowchart .fh i.l2::before{border-top:2px dashed var(--ink2)}
+.flowchart svg{display:block;width:100%;height:auto;cursor:crosshair;touch-action:pan-y}
+.flowchart .tip{position:absolute;pointer-events:none;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:7px 11px;font-size:12px;color:var(--ink2);white-space:nowrap;z-index:2;display:grid;gap:1px;font-variant-numeric:tabular-nums}
+.flowchart .tip[hidden]{display:none}.flowchart .tip b{color:var(--ink)}.flowchart .tip b.up{color:var(--up)}.flowchart .tip b.down{color:var(--down)}
 /* 行情卡片：第一行 选股票 + 刷新；第二行 左边大号现价和涨跌，右边一排等宽的指标格；最后一行小字 */
 .hero{display:block;margin-bottom:20px}
 .hero-top{display:flex;align-items:flex-end;gap:10px 24px;flex-wrap:wrap}
@@ -238,6 +248,7 @@ label.autochk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color
     </div>
     <div class="hint hero-info" id="quoteInfo" role="status"></div>
     <div class="hint" id="flowInfo" style="margin-top:4px"></div>
+    <div class="flowchart" id="flowChart" hidden></div>
   </section>
   <div id="riskStrip" class="riskstrip" role="alert" hidden></div>
 
@@ -762,15 +773,66 @@ label.autochk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color
     el.textContent='主力资金（'+f.source_name+'的口径，今天到现在）：流入 '+money(f.main_in)+'，流出 '+money(f.main_out)+'，'+(f.main_net>=0?'净流入 ':'净流出 ')+money(f.main_net)+
       (parts.length?'；各档净额：'+parts.join('，'):'')+'。主力 = '+f.main_is+'，是按每笔成交金额分档的统计，不等于机构；各家软件的算法不同，数字甚至方向都可能不一样，不是买卖信号。';
   }
+  /* 今天资金流向的走势：一分钟一个点，画两条线——特大单净额（实线，零线上红下绿，带阴影）和全部单子净额（虚线）。
+     都是到那一分钟为止的累计：线往上走 = 这段时间净流入，往下走 = 净流出。和上面的汇总是同一个来源 */
+  var flowT=null;
+  function slotOf(t){var m=+t.slice(0,2)*60+ +t.slice(3);return m<=690?m-570:120+(m-780)}      /* 09:30 → 0，11:30 → 120，13:00 → 120，15:00 → 240 */
+  function renderFlowChart(){
+    var el=$('flowChart'),T=flowT;
+    if(!flowOk()||!T||T.code!==S.code||!T.points||T.points.length<2||T.date!==(lastQuote&&lastQuote.quote_date)){el.hidden=true;el.innerHTML='';return}
+    var P=T.points.filter(function(p){return p.big!=null}),W=Math.max(300,Math.min(el.clientWidth||900,1600)),H=W<560?150:170,L=58,R=12,TP=8,B=20;
+    if(P.length<2){el.hidden=true;return}
+    var vals=[0];P.forEach(function(p){vals.push(p.big,p.net)});
+    var mn=Math.min.apply(null,vals),mx=Math.max.apply(null,vals);if(mx===mn){mx+=1;mn-=1}
+    var pad=(mx-mn)*0.08;if(mx>0)mx+=pad;if(mn<0)mn-=pad;
+    var X=function(t){return L+(W-L-R)*slotOf(t)/240},Y=function(v){return TP+(H-TP-B)*(mx-v)/(mx-mn)},y0=Y(0);
+    var ln=function(k){return P.map(function(p){return X(p.t).toFixed(1)+','+Y(p[k]).toFixed(1)}).join(' ')};
+    var big=ln('big'),area='M'+X(P[0].t).toFixed(1)+','+y0.toFixed(1)+' L'+big.replace(/ /g,' L')+' L'+X(P[P.length-1].t).toFixed(1)+','+y0.toFixed(1)+' Z';
+    var h='<defs><linearGradient id="fgu" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="'+TP+'" y2="'+y0.toFixed(1)+'"><stop offset="0" stop-color="var(--up)" stop-opacity=".30"/><stop offset="1" stop-color="var(--up)" stop-opacity=".03"/></linearGradient>'+
+      '<linearGradient id="fgd" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="'+y0.toFixed(1)+'" y2="'+(H-B)+'"><stop offset="0" stop-color="var(--down)" stop-opacity=".03"/><stop offset="1" stop-color="var(--down)" stop-opacity=".30"/></linearGradient>'+
+      '<clipPath id="fcu"><rect x="0" y="0" width="'+W+'" height="'+y0.toFixed(1)+'"/></clipPath><clipPath id="fcd"><rect x="0" y="'+y0.toFixed(1)+'" width="'+W+'" height="'+(H-y0).toFixed(1)+'"/></clipPath></defs>';
+    [mx-(mx>0?pad:0),0,mn+(mn<0?pad:0)].forEach(function(v){
+      var y=Y(v);if(v!==0&&Math.abs(y-y0)<13)return;
+      h+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y.toFixed(1)+'" y2="'+y.toFixed(1)+'" stroke="var(--line)"'+(v===0?'':' stroke-dasharray="3 4"')+'/><text x="'+(L-6)+'" y="'+(y+4).toFixed(1)+'" font-size="11" text-anchor="end" fill="var(--ink2)">'+(v===0?'0':moneyS(v))+'</text>';
+    });
+    [['09:30',0,'start'],['10:30',60,'middle'],['11:30/13:00',120,'middle'],['14:00',180,'middle'],['15:00',240,'end']].forEach(function(a,i){
+      if(W<560&&i%2)return;
+      var x=L+(W-L-R)*a[1]/240;h+='<text x="'+x.toFixed(1)+'" y="'+(H-5)+'" font-size="11" text-anchor="'+a[2]+'" fill="var(--ink2)">'+(W<560&&i===2?'11:30':a[0])+'</text>';
+    });
+    h+='<path d="'+area+'" fill="url(#fgu)" clip-path="url(#fcu)"/><path d="'+area+'" fill="url(#fgd)" clip-path="url(#fcd)"/>'+
+       '<polyline points="'+ln('net')+'" fill="none" stroke="var(--ink2)" stroke-width="1.2" stroke-dasharray="4 3" opacity=".8"/>'+
+       '<polyline points="'+big+'" fill="none" stroke="var(--up)" stroke-width="1.8" stroke-linejoin="round" clip-path="url(#fcu)"/><polyline points="'+big+'" fill="none" stroke="var(--down)" stroke-width="1.8" stroke-linejoin="round" clip-path="url(#fcd)"/>'+
+       '<g class="hov" visibility="hidden"><line y1="'+TP+'" y2="'+(H-B)+'" stroke="var(--ink2)" stroke-dasharray="3 3"/><circle r="4" stroke="var(--surface)" stroke-width="2"/></g>';
+    var last=P[P.length-1];
+    el.innerHTML='<div class="fh"><b>今天的资金流向走势</b><i>特大单净额（现在 '+moneyS(last.big)+'）</i><i class="l2">全部单子净额（'+moneyS(last.net)+'）</i><span>到每一分钟为止的累计：线往上 = 这段时间净流入，往下 = 净流出 · '+esc(T.source_name)+'</span></div>'+
+      '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="今天的资金流向走势">'+h+'</svg><div class="tip" hidden></div>';
+    el.hidden=false;
+    var svg=el.querySelector('svg'),g=svg.querySelector('.hov'),tip=el.querySelector('.tip'),gl=g.querySelector('line'),gc=g.querySelector('circle');
+    function hide(){g.setAttribute('visibility','hidden');tip.hidden=true}
+    function move(e){
+      var r=svg.getBoundingClientRect(),vx=((e.touches?e.touches[0].clientX:e.clientX)-r.left)/r.width*W,best=P[0],bd=1e9;
+      P.forEach(function(p){var d=Math.abs(X(p.t)-vx);if(d<bd){bd=d;best=p}});
+      var x=X(best.t),y=Y(best.big);gl.setAttribute('x1',x);gl.setAttribute('x2',x);gc.setAttribute('cx',x);gc.setAttribute('cy',y);gc.setAttribute('fill',best.big>=0?'var(--up)':'var(--down)');g.setAttribute('visibility','visible');
+      tip.innerHTML='<b>'+best.t+(best.price?'　价格 '+pf(best.price):'')+'</b><span>特大单净额 <b class="'+ud(best.big)+'">'+moneyS(best.big)+'</b></span><span>全部单子净额 <b class="'+ud(best.net)+'">'+moneyS(best.net)+'</b></span>'+(best.small!=null?'<span>散单净额 <b class="'+ud(best.small)+'">'+moneyS(best.small)+'</b></span>':'');
+      tip.hidden=false;
+      var px=x/W*r.width,py=y/H*r.height,tw=tip.offsetWidth,th=tip.offsetHeight,top=svg.offsetTop+Math.min(Math.max(py-th/2,0),r.height-th);
+      tip.style.left=Math.max(px+12+tw>r.width?px-12-tw:px+12,0)+'px';tip.style.top=top+'px';
+    }
+    svg.addEventListener('mousemove',move);svg.addEventListener('mouseleave',hide);svg.addEventListener('touchstart',move,{passive:true});svg.addEventListener('touchmove',move,{passive:true});
+  }
+  var rzF=0;window.addEventListener('resize',function(){clearTimeout(rzF);rzF=setTimeout(renderFlowChart,200)});
   function maybeFlow(q){
-    if(!API||!q||!q.is_today){if(flowS){flowS=null;renderQuote();renderFlow()}return}
+    if(!API||!q||!q.is_today){if(flowS||flowT){flowS=null;flowT=null;renderQuote();renderFlow();renderFlowChart()}return}
     var code=S.code,now=Date.now();
     if(flowCode===code&&(q.closed&&flowS?now-flowAt<300000:now-flowAt<30000))return;
     if(flowCode===code&&now-flowAt<10000)return;
-    flowAt=now;if(flowCode!==code){flowS=null;renderFlow()}flowCode=code;
+    flowAt=now;if(flowCode!==code){flowS=null;flowT=null;renderFlow();renderFlowChart()}flowCode=code;
+    fetch(API+'fundflow/trend?code='+encodeURIComponent(code),{credentials:'same-origin'}).then(function(r){return r.ok?r.json():null}).then(function(j){
+      if(S.code!==code)return;flowT=j&&j.points?j:null;renderFlowChart();
+    }).catch(function(){});
     fetch(API+'fundflow?code='+encodeURIComponent(code),{credentials:'same-origin'}).then(function(r){return r.ok?r.json():null}).then(function(j){
       if(S.code!==code)return;
-      flowS=j&&j.main_net!=null?j:null;renderQuote();renderFlow();
+      flowS=j&&j.main_net!=null?j:null;renderQuote();renderFlow();renderFlowChart();
     }).catch(function(){});
   }
   var dayS=null,dayAt=0,dayCode='';

@@ -124,3 +124,53 @@ def test_assistant_tool_names_the_source_and_warns_when_the_data_is_not_todays(m
     assert "warning" not in t and "方向相反" in t["note"] and "不等于机构" in t["note"] and "新浪财经" in t["note"]
     monkeypatch.setattr(quotes, "get_quote", lambda code: {"price": 29.0, "prev_close": 30.49, "is_today": True})     # 行情是 −4.9%，这份数据里是 +3.39%
     assert "上一个交易日" in agent_tools.build("alice")["get_fund_flow"].fn({"code": "301171"})["warning"]
+
+
+# ---------------------------------------------------------------- 当天的走势
+def trend_rows(rows, day="2026-12-02"):
+    out = [{"opendate": day, "ticktime": t + ":00", "trade": "30.49", "changeratio": "0.03", "inamount": str(i), "outamount": str(o), "netamount": str(i - o),
+            "ratioamount": str(ratio), "r0_ratio": str(r0), "r3_ratio": str(r3)} for t, i, o, ratio, r0, r3 in rows]
+    return json.dumps([str(len(out)), list(reversed(out))])                     # 上游是最新的在前
+
+
+def test_trend_derives_the_biggest_orders_net_from_its_share_of_turnover():
+    # 14:57：全部净额 1.7867 亿 ÷ 0.12652 = 成交额 14.12 亿；特大单净额 = 0.15505 × 14.12 亿 = 2.19 亿（和汇总接口一致）
+    t = fundflow.parse_trend(trend_rows([("09:30", 3_000_000, 1_000_000, 0.5, 0.4, -0.01), ("14:57", 755087343.55, 576421765.20, 0.12652, 0.15505, -0.00293882)]), "301171")
+    assert t["date"] == "2026-12-02" and t["source_name"] == "新浪财经" and [p["t"] for p in t["points"]] == ["09:30", "14:57"]     # 排成从早到晚
+    last = t["points"][-1]
+    assert last["net"] == 178665578 and abs(last["big"] - 218_954_000) < 10_000 and abs(last["small"] + 4_150_000) < 10_000 and last["price"] == 30.49
+    assert t["points"][0]["big"] == 1_600_000 and t["lines"]["big"] == "特大单净额"
+
+
+def test_trend_handles_a_near_zero_net_and_drops_other_days_and_after_hours():
+    rows = [("10:00", 60_000_000, 40_000_000, 0.16, 0.10, -0.02),            # 成交额 = 2000 万 ÷ 0.16 = 1.25 亿，是「买入 + 卖出」的 1.25 倍
+            ("10:01", 70_000_000, 69_990_000, 0.00007, 0.10, -0.02),         # 净额接近 0：不能用它反推，改用 1.25 × (买入 + 卖出) = 1.7499 亿
+            ("15:05", 80_000_000, 70_000_000, 0.05, 0.10, -0.02)]            # 盘后的不要
+    old = json.loads(trend_rows([("14:59", 1_000_000, 500_000, 0.3, 0.2, 0.0)], day="2026-12-01"))[1]
+    data = json.loads(trend_rows(rows))
+    data[1] += old
+    t = fundflow.parse_trend(json.dumps(data), "301171")
+    assert [p["t"] for p in t["points"]] == ["10:00", "10:01"] and t["date"] == "2026-12-02"
+    assert t["points"][0]["big"] == 12_500_000 and abs(t["points"][1]["big"] - 17_498_750) < 5
+
+
+@pytest.mark.parametrize("text", ["", "null", "{}", "[]", json.dumps(["0", []]), json.dumps(["1", [{"ticktime": "bad"}]])])
+def test_bad_trend_data_is_rejected(text):
+    with pytest.raises(QuoteError):
+        fundflow.parse_trend(text, "301171")
+
+
+def test_trend_endpoint_asks_for_the_whole_day_and_caches(client, monkeypatch):
+    urls = []
+
+    def fake(url, headers, enc):
+        urls.append(url)
+        return trend_rows([("09:30", 3_000_000, 1_000_000, 0.5, 0.4, -0.01), ("09:31", 5_000_000, 2_000_000, 0.5, 0.4, -0.01)])
+
+    monkeypatch.setattr(fundflow, "_http_get", fake)
+    assert anon(client, "GET", "/api/fundflow/trend", params={"code": "301171"}).status_code == 401
+    r = client.get("/api/fundflow/trend", params={"code": "301171"})
+    assert r.status_code == 200 and len(r.json()["points"]) == 2 and r.headers["cache-control"] == "no-store"
+    client.get("/api/fundflow/trend", params={"code": "301171"})
+    assert len(urls) == 1 and "num=300" in urls[0] and "sz301171" in urls[0]
+    assert "fundflow/trend?code=" in client.get("/").text
