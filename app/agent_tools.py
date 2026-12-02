@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Any
 
-from . import calc, db, indicators, klines, lhb, market, positioning, quotes, riskcheck, skills
+from . import calc, db, fundflow, indicators, klines, lhb, market, positioning, quotes, riskcheck, skills
 from . import search as stock_search
 from .agent import Tool
 
@@ -160,6 +160,29 @@ def _riskcheck(args: dict[str, Any]) -> dict[str, Any]:
     return riskcheck.check(_code(args), str(args.get("how_heard") or ""))
 
 
+def _fund_flow(args: dict[str, Any]) -> dict[str, Any]:
+    code = _code(args)
+    f = fundflow.get_flow(code)
+    wan = lambda v: None if v is None else round(v / 1e4, 1)          # noqa: E731
+    out = {"code": f["code"], "name": f["name"], "source": f["source_name"], "main_force_means": f["main_is"],
+           "main_inflow_wan": wan(f["main_in"]), "main_outflow_wan": wan(f["main_out"]), "main_net_wan": wan(f["main_net"]),
+           "main_direction": "净流入" if f["main_net"] > 0 else "净流出" if f["main_net"] < 0 else "持平",
+           "net_by_order_size_wan": {t["name"]: wan(t["net"]) for t in f["tiers"]},
+           "change_pct_in_this_data": f["change_pct"], "data_time": f["quote_time"],
+           "note": "金额单位万元，是当天到取数时为止的累计。这是 " + f["source_name"] + " 的口径：按每笔成交金额分档，主动买入算流入、主动卖出算流出，主力 = " + f["main_is"] + "。"
+                   "各家数据源的算法不同，同一只股票的主力净流入可能相差很多、甚至方向相反，引用时必须说明是哪一家的口径。"
+                   "「主力」只是大额成交的意思，不等于机构；这不是买卖信号，也不能据此推断之后的涨跌。"}
+    if f["change_pct"] is not None:                       # 新浪的数没有时间：和行情的涨跌幅对一下，对不上就提醒可能不是今天的
+        try:
+            q = quotes.get_quote(code)
+            now_pct = _pct(q["price"], q.get("prev_close") or 0)
+            if not q.get("is_today") or now_pct is None or abs(now_pct - f["change_pct"]) >= 0.5:
+                out["warning"] = "这份资金流向里带的涨跌幅和现在的行情对不上，很可能还是上一个交易日的数，不要当成今天的。"
+        except quotes.QuoteError:
+            out["warning"] = "行情取不到，没法确认这份资金流向是不是今天的。"
+    return out
+
+
 def _position_size(args: dict[str, Any]) -> dict[str, Any]:
     return positioning.size(args.get("equity"), args.get("risk_pct"), args.get("entry"), args.get("stop"), args.get("stop_pct"), args.get("kelly_pct"), args.get("add_prices"))
 
@@ -208,6 +231,8 @@ def _base(user: str) -> dict[str, Tool]:
                                   "kelly_pct": {**num, "description": "选填：凯利公式算出的理论比例（%），只做上限对照"},
                                   "add_prices": {"type": "array", "items": num, "description": "选填：已经加仓或打算加仓的价格，按先后顺序"}},
                                "required": ["equity", "risk_pct", "entry"], "additionalProperties": False}, _position_size),
+        "get_fund_flow": Tool("查资金流向", "一只股票今天到现在的主力资金流入、流出、净流入，以及超大单、大单、中单、小单各自的净额。用户问主力资金、资金流入流出时用。",
+                              {"type": "object", "properties": {"code": CODE_ARG}, "required": ["code"], "additionalProperties": False}, _fund_flow),
         "calc_breadth": Tool("算市场广度", "把涨、平、跌三个家数（从 get_market 取）换算成市场广度（上涨家数占比）和所在档位。",
                              {"type": "object", "properties": {"up_count": {"type": "integer"}, "flat_count": {"type": "integer"}, "down_count": {"type": "integer"}},
                               "required": ["up_count", "down_count"], "additionalProperties": False}, _breadth),

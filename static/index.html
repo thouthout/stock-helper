@@ -237,6 +237,7 @@ label.autochk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color
       </div>
     </div>
     <div class="hint hero-info" id="quoteInfo" role="status"></div>
+    <div class="hint" id="flowInfo" style="margin-top:4px"></div>
   </section>
   <div id="riskStrip" class="riskstrip" role="alert" hidden></div>
 
@@ -718,6 +719,8 @@ label.autochk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color
       /* 市值：总市值为主，流通市值跟在后面的小字；一样大就只写一个 */
       if(q.total_mcap_yi>0)h+='<span class="qs" title="总市值 = 现价 × 总股本；流通市值 = 现价 × 流通股本"><span class="k">总市值</span><b>'+yiTxt(q.total_mcap_yi)+
         (q.free_mcap_yi>0&&Math.abs(q.free_mcap_yi-q.total_mcap_yi)>=0.01?'<small>流通 '+yiTxt(q.free_mcap_yi)+'</small>':'')+'</b></span>';
+      /* 主力资金：净流入红、净流出绿；下面小字是流入和流出各多少，明细在卡片最下面那行 */
+      if(flowOk())h+='<span class="qs" title="'+esc(flowS.source_name)+'的口径：主力 = '+esc(flowS.main_is)+'，按每笔成交金额分档。各家软件算法不同，数字可能不一样"><span class="k">主力资金（'+esc(flowS.source_name.slice(0,2))+'）</span><b class="'+ud(flowS.main_net)+'">'+(flowS.main_net>=0?'净流入 ':'净流出 ')+money(flowS.main_net)+'</b></span>';
       /* 当天状态（震荡 / 单边）：按分时算，和 K线指标页图表上方那两个是同一套口径；鼠标放上去看依据 */
       if(dayS&&dayS.ready&&window.T0Ind){
         var NM=window.T0Ind.STATE_NAME,cl=function(r){return r.state==='up'?'up':r.state==='down'?'down':''};
@@ -742,6 +745,34 @@ label.autochk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color
   }
   /* silent=true 是自动刷新：不闪"正在获取行情…"，不禁用按钮，也不动输入框（只更新行情展示和结果），免得打断你正在输入 */
   /* 当天状态（震荡 / 单边）：取分时来算。显示在顶部行情区；盘中还用来和你选的"市场环境"对照（提醒在风险提示里，收盘后不提醒）。取不到就不显示，不影响别的 */
+  /* 主力资金流向：今天到现在主力流入、流出、净流入（东方财富口径）。盘中 30 秒取一次，收盘后取到一次就够；取不到就不显示，不影响别的 */
+  var flowS=null,flowAt=0,flowCode='';
+  function money(v){var a=Math.abs(v);return a>=1e8?(a/1e8).toFixed(2)+' 亿':fmt(Math.round(a/1e4))+' 万'}
+  function moneyS(v){return (v>0?'+':v<0?'−':'')+money(v)}
+  /* 这份资金流向是不是今天的：新浪的没有时间，拿它带的涨跌幅和行情的涨跌幅对一下，差得多就说明还是昨天的数；东方财富的看行情时间 */
+  function flowOk(){
+    var f=flowS,q=lastQuote;if(!f||f.code!==S.code||!q||!q.is_today)return false;
+    if(f.change_pct!=null)return q.prev_close>0&&Math.abs(f.change_pct-(num(S.liveP)-q.prev_close)/q.prev_close*100)<0.5;
+    return String(f.quote_time||'').slice(0,10)===String(q.quote_date||'');
+  }
+  function renderFlow(){
+    var el=$('flowInfo'),f=flowS;
+    if(!flowOk()){el.textContent='';return}
+    var parts=(f.tiers||[]).filter(function(t){return t.net!=null}).map(function(t){return t.name+' '+moneyS(t.net)});
+    el.textContent='主力资金（'+f.source_name+'的口径，今天到现在）：流入 '+money(f.main_in)+'，流出 '+money(f.main_out)+'，'+(f.main_net>=0?'净流入 ':'净流出 ')+money(f.main_net)+
+      (parts.length?'；各档净额：'+parts.join('，'):'')+'。主力 = '+f.main_is+'，是按每笔成交金额分档的统计，不等于机构；各家软件的算法不同，数字甚至方向都可能不一样，不是买卖信号。';
+  }
+  function maybeFlow(q){
+    if(!API||!q||!q.is_today){if(flowS){flowS=null;renderQuote();renderFlow()}return}
+    var code=S.code,now=Date.now();
+    if(flowCode===code&&(q.closed&&flowS?now-flowAt<300000:now-flowAt<30000))return;
+    if(flowCode===code&&now-flowAt<10000)return;
+    flowAt=now;if(flowCode!==code){flowS=null;renderFlow()}flowCode=code;
+    fetch(API+'fundflow?code='+encodeURIComponent(code),{credentials:'same-origin'}).then(function(r){return r.ok?r.json():null}).then(function(j){
+      if(S.code!==code)return;
+      flowS=j&&j.main_net!=null?j:null;renderQuote();renderFlow();
+    }).catch(function(){});
+  }
   var dayS=null,dayAt=0,dayCode='';
   function maybeDayState(q){
     if(!API||!window.T0Ind||!q||!q.is_today){if(dayS){dayS=null;renderQuote();render()}return}
@@ -814,7 +845,7 @@ label.autochk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color
       if(q.is_today)S.closeP=q.closed?q.price:0;              // 已收盘（行情时间 ≥ 15:00）：最新价就是今日收盘价；盘中没有收盘价
       if((S.openP!==oldOpen||S.closeP!==oldClose)&&hasContent())save();   // 当天已有记录：把行情里的开盘价/收盘价同步进去
       else lsSave();
-      renderQuote();render();maybeDayState(q);maybeMarket();
+      renderQuote();render();maybeDayState(q);maybeMarket();maybeFlow(q);
       var t=q.quote_time?q.quote_time.replace('T',' ').slice(0,19):'',src=q.source==='sina'?'新浪财经':'腾讯财经';
       var base='今开 '+(q.open>0?pf(q.open):'—')+'　昨收 '+pf(q.prev_close)+'　最高 '+pf(q.high)+'　最低 '+pf(q.low)+'（'+t+'，'+src+'）';
       if(q.closed)setQuote(base+'。已收盘：当前价就是今日收盘价（已自动记入当天记录）。价格都来自行情，不能手动改。');

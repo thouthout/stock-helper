@@ -35,6 +35,7 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator
 from starlette.concurrency import run_in_threadpool
 
 from . import accounts, agent, agent_tools, calc, db, holdings, klines, market, quotes, vision
+from . import fundflow
 from . import skills
 from . import search as stock_search
 
@@ -822,6 +823,12 @@ def get_kline(code: CodeQ, period: str = Query("m5", pattern="^(m5|m15)$"), user
 @app.get("/api/minute")
 def get_minute(code: CodeQ, user: str = Depends(current_user)):
     return _market_data(code, user, klines.get_minute)
+
+
+@app.get("/api/fundflow")
+def get_fundflow(code: CodeQ, user: str = Depends(current_user)):
+    """今天到现在的主力资金流入、流出、净流入，和超大单 / 大单 / 中单 / 小单的净额（东方财富口径）。"""
+    return _market_data(code, user, fundflow.get_flow)
 
 
 # ---- 我的持仓：当前持有的股票（持股数 + 成本价）。手动录入、文件导入、图片识别都走 /api/holdings/apply 这一个写入口
