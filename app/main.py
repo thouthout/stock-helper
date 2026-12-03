@@ -36,6 +36,7 @@ from starlette.concurrency import run_in_threadpool
 
 from . import accounts, agent, agent_tools, calc, db, holdings, klines, market, quotes, vision
 from . import fundflow
+from . import shareholders
 from . import skills
 from . import search as stock_search
 
@@ -829,6 +830,12 @@ def get_minute(code: CodeQ, user: str = Depends(current_user)):
 def get_fundflow(code: CodeQ, user: str = Depends(current_user)):
     """今天到现在的主力资金净额、超大单 / 大单 / 中单 / 小单的净额，和一分钟一个点的走势（东方财富口径）。取不到就是 502，页面不显示这一块。"""
     return _market_data(code, user, fundflow.get_flow)
+
+
+@app.get("/api/shareholders")
+def get_shareholders(code: CodeQ, user: str = Depends(current_user)):
+    """股东户数（和往期的变化）、机构持股占流通股的比例、十大流通股东。都是定期报告里的数，一个季度更新一次。"""
+    return _market_data(code, user, shareholders.get)
 
 
 # ---- 我的持仓：当前持有的股票（持股数 + 成本价）。手动录入、文件导入、图片识别都走 /api/holdings/apply 这一个写入口

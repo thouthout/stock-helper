@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Any
 
-from . import calc, db, fundflow, indicators, klines, lhb, market, positioning, quotes, riskcheck, skills
+from . import calc, db, fundflow, indicators, klines, lhb, market, positioning, quotes, riskcheck, shareholders, skills
 from . import search as stock_search
 from .agent import Tool
 
@@ -178,6 +178,30 @@ def _fund_flow(args: dict[str, Any]) -> dict[str, Any]:
                     "「主力」只是大额的意思，不等于机构；这不是买卖信号，也不能据此推断之后的涨跌。"}
 
 
+def _shareholders(args: dict[str, Any]) -> dict[str, Any]:
+    r = shareholders.get(_code(args))
+    c, inst, top = r["count"], r["inst"], r["top10"]
+    out: dict[str, Any] = {"code": r["code"], "source": r["source_name"]}
+    if c:
+        x = c["latest"]
+        out["holder_count"] = {"report_date": x["date"], "announced_on": x["notice_date"], "holders": x["holders"], "change_vs_previous_period_pct": None if x["change_pct"] is None else round(x["change_pct"], 2),
+                               "avg_shares_per_holder": None if x["avg_shares"] is None else round(x["avg_shares"]), "avg_value_per_holder_wan": None if x["avg_value"] is None else round(x["avg_value"] / 1e4, 1),
+                               "history": [{"report_date": h["date"], "holders": h["holders"]} for h in c["history"]]}
+    if inst:
+        x = inst["latest"]
+        out["institutions"] = {"report_date": x["date"], "pct_of_float": x["free_ratio"], "count": x["count"], "by_type": [{"type": t["name"], "count": t["count"], "pct_of_float": t["free_ratio"], "change": t["change"]} for t in x["types"]],
+                               "only_top10_fund_holdings_disclosed_this_period": x["partial"], "history": [{"report_date": h["date"], "pct_of_float": h["free_ratio"], "count": h["count"]} for h in inst["history"]]}
+    if top:
+        out["top10_float_holders"] = {"report_date": top["date"], "sum_pct_of_float": top["sum_ratio"], "individuals_pct_of_float": top["person_ratio"],
+                                      "holders": [{"rank": h["rank"], "name": h["name"], "type": h["type"], "pct_of_float": h["free_ratio"], "change": h["change"]} for h in top["rows"]]}
+    out["others_pct_of_float"] = r["rest_ratio"]
+    out["note"] = ("都是定期报告里披露的数，是 report_date 那一天的情况，不代表现在。没有「散户占比」这个公开数据：others_pct_of_float = 100 − 机构合计 − 十大流通股东里的个人，"
+                   "里面既有散户，也有没进前十、不必披露的机构和大户，只能说「其余股东」，不能说成散户占比。机构里的「其他」主要是一般法人，常常包括控股股东。"
+                   "一季报、三季报里基金只披露前十大重仓股，机构家数和占比会比半年报、年报偏少，相邻两期不能直接比。"
+                   "股东户数增减只是事实描述，不能据此推断之后的涨跌。")
+    return out
+
+
 def _position_size(args: dict[str, Any]) -> dict[str, Any]:
     return positioning.size(args.get("equity"), args.get("risk_pct"), args.get("entry"), args.get("stop"), args.get("stop_pct"), args.get("kelly_pct"), args.get("add_prices"))
 
@@ -228,6 +252,9 @@ def _base(user: str) -> dict[str, Tool]:
                                "required": ["equity", "risk_pct", "entry"], "additionalProperties": False}, _position_size),
         "get_fund_flow": Tool("查资金流向", "一只股票今天到现在的主力资金净流入或净流出多少，超大单、大单、中单、小单各自的净额，当天几个时点的主力净额，以及最近 10 个交易日每天的主力净额。用户问主力资金、资金流入流出时用。",
                               {"type": "object", "properties": {"code": CODE_ARG}, "required": ["code"], "additionalProperties": False}, _fund_flow),
+        "get_shareholders": Tool("查股东情况", "一只股票的股东户数（和往期的变化、户均持股）、机构持股占流通股的比例（按基金、社保、保险等类型）、十大流通股东。"
+                                 "用户问股东人数、筹码集中度、机构持仓、机构占比、散户占比、十大股东时用。",
+                                 {"type": "object", "properties": {"code": CODE_ARG}, "required": ["code"], "additionalProperties": False}, _shareholders),
         "calc_breadth": Tool("算市场广度", "把涨、平、跌三个家数（从 get_market 取）换算成市场广度（上涨家数占比）和所在档位。",
                              {"type": "object", "properties": {"up_count": {"type": "integer"}, "flat_count": {"type": "integer"}, "down_count": {"type": "integer"}},
                               "required": ["up_count", "down_count"], "additionalProperties": False}, _breadth),

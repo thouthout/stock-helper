@@ -172,6 +172,16 @@ details[open] summary{margin-bottom:12px}
 .qs{display:flex;flex-direction:column;gap:2px}
 .qs .k{font-size:12px;color:var(--ink2)}
 .qs b{font-size:18px;font-weight:650;line-height:1.7}
+.shbox{margin-top:12px;padding-top:12px;border-top:1px solid var(--line);font-size:13px}
+.shbox summary{cursor:pointer;color:var(--ink2);font-variant-numeric:tabular-nums}.shbox summary b{color:var(--ink);font-weight:650}
+.shbox h4{margin:16px 0 6px;font-size:13px;color:var(--ink)}.shbox h4 small{font-weight:400;color:var(--ink2);margin-left:8px}
+.shbox p{margin:6px 0 0;font-size:12px;color:var(--ink2);line-height:1.7}
+.shbars{display:flex;align-items:flex-end;gap:6px;height:112px;max-width:640px}
+.shbars div{flex:1 1 0;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;height:100%;font-size:11px;color:var(--ink2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.shbars i{display:block;width:100%;max-width:44px;border-radius:4px 4px 0 0;background:var(--ink2);opacity:.35}.shbars div:last-child i{opacity:.9;background:var(--accent,var(--ink))}.shbars div:last-child b{color:var(--ink)}.shbars b{font-weight:600}
+.shstack{display:flex;height:16px;border-radius:8px;overflow:hidden;max-width:640px;background:var(--line)}.shstack i{display:block;height:100%}
+.shleg{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:8px;font-size:12px;color:var(--ink2);font-variant-numeric:tabular-nums}.shleg span{display:inline-flex;align-items:center;gap:5px}.shleg i{width:10px;height:10px;border-radius:3px}.shleg b{color:var(--ink);font-weight:600}
+.shtab{border-collapse:collapse;width:100%;max-width:720px;font-size:12px;font-variant-numeric:tabular-nums}.shtab td{padding:4px 8px 4px 0;border-bottom:1px solid var(--line);vertical-align:top}.shtab td.r{text-align:right;white-space:nowrap}.shtab td.g{color:var(--ink2)}
 .flowchart{position:relative;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 .flowchart[hidden]{display:none}
 .flowchart .fh{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;font-size:12px;color:var(--ink2);margin-bottom:4px}
@@ -254,6 +264,7 @@ label.autochk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color
     <div class="hint hero-info" id="quoteInfo" role="status"></div>
     <div class="hint" id="flowInfo" style="margin-top:4px"></div>
     <div class="flowchart" id="flowChart" hidden></div>
+    <details class="shbox" id="shBox" hidden><summary id="shSum"></summary><div id="shBody"></div></details>
   </section>
   <div id="riskStrip" class="riskstrip" role="alert" hidden></div>
 
@@ -869,6 +880,54 @@ label.autochk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color
       renderQuote();renderFlow();renderFlowChart();
     }).catch(function(){});
   }
+  /* 股东情况：股东户数、机构持股占流通股的比例、十大流通股东。定期报告里的数，一个季度才变一次，所以每只股票打开页面后只取一次。
+     没有「散户占比」这个公开数据，只能给出「其余股东」（散户 + 没披露的机构和大户），页面上要写清楚 */
+  var shS={},shCode='';
+  var SHCOL={'基金':'#3b82f6','其他':'#8b5cf6','保险':'#f59e0b','券商':'#14b8a6','社保':'#ec4899','QFII':'#06b6d4','信托':'#84cc16'};
+  function wanTxt(n){return n>=1e4?(n/1e4).toFixed(n>=1e5?1:2)+' 万':fmt(n)}
+  function chgTxt(v){if(v==null||v==='')return '';var n=+v;return isFinite(n)&&/^-?[\d.]+$/.test(v)?(n>0?'增持 ':'减持 ')+wanTxt(Math.abs(n))+'股':v}   /* 持股变动：数字就写成「增持 / 减持 多少股」，「不变」「新进」原样 */
+  function renderHolders(){
+    var box=$('shBox'),r=shS[S.code];
+    if(!r||!(r.count||r.inst||r.top10)){box.hidden=true;return}
+    var c=r.count&&r.count.latest,ins=r.inst&&r.inst.latest,top=r.top10,sum=[],h='';
+    if(c)sum.push('股东 <b>'+wanTxt(c.holders)+'户</b>（'+c.date+(c.change_pct!=null?'，较上期 '+(c.change_pct>0?'+':c.change_pct<0?'−':'')+Math.abs(c.change_pct).toFixed(1)+'%':'')+'）');
+    if(ins)sum.push('机构持股占流通股 <b>'+ins.free_ratio.toFixed(2)+'%</b>'+(c&&ins.date===c.date?'':'（'+ins.date+'）'));
+    $('shSum').innerHTML='股东情况　'+sum.join('　·　')+'　<span style="opacity:.7">点开看明细</span>';
+    if(c){
+      var H=r.count.history,mx=Math.max.apply(null,H.map(function(x){return x.holders}));
+      h+='<h4>股东户数<small>每个报告期末的户数，最右边是最新一期</small></h4><div class="shbars">'+H.map(function(x){
+        return '<div title="'+x.date+'：'+fmt(x.holders)+' 户'+(x.change_pct!=null?'，较上期 '+(x.change_pct>0?'+':'')+x.change_pct.toFixed(1)+'%':'')+'"><b>'+wanTxt(x.holders)+'</b><i style="height:'+Math.max(x.holders/mx*68,3).toFixed(0)+'px"></i>'+x.date.slice(2,7)+'</div>'}).join('')+'</div>'+
+        '<p>'+c.date+'：'+fmt(c.holders)+' 户'+(c.change!=null?'，比上一期'+(c.change>=0?'多 ':'少 ')+fmt(Math.abs(c.change))+' 户':'')+
+        (c.avg_shares!=null?'；平均每户持有 '+fmt(Math.round(c.avg_shares))+' 股':'')+(c.avg_value!=null?'、约 '+(c.avg_value/1e4).toFixed(1)+' 万元':'')+
+        (c.price_change_pct!=null?'；这一期里股价 '+(c.price_change_pct>0?'+':'')+c.price_change_pct.toFixed(2)+'%':'')+(c.notice_date?'。公告日 '+c.notice_date:'')+'。</p>';
+    }
+    if(ins){
+      var seg=ins.types.map(function(t){return [t.name==='其他'?'其他机构（多为一般法人，常含控股股东）':t.name,t.free_ratio,SHCOL[t.name]||'#64748b',t.count+' 家'+(t.change?'，'+t.change:'')]});
+      var same=top&&top.date===ins.date&&r.rest_ratio!=null;
+      if(same){if(top.person_ratio>0)seg.push(['十大流通股东里的个人',top.person_ratio,'#f97316','']);seg.push(['其余股东',r.rest_ratio,'var(--line)','']);}
+      h+='<h4>流通股在谁手里<small>'+ins.date+'，占流通股的比例</small></h4><div class="shstack">'+seg.map(function(x){return '<i style="width:'+x[1]+'%;background:'+x[2]+'" title="'+esc(x[0])+' '+x[1].toFixed(2)+'%"></i>'}).join('')+'</div>'+
+        '<div class="shleg">'+seg.map(function(x){return '<span><i style="background:'+x[2]+'"></i>'+esc(x[0])+' <b>'+x[1].toFixed(2)+'%</b>'+(x[3]?'（'+x[3]+'）':'')+'</span>'}).join('')+'</div>'+
+        '<p>机构合计 <b>'+ins.free_ratio.toFixed(2)+'%</b>（'+ins.count+' 家）。'+(same?'「其余股东」= 100% − 机构合计 − 十大流通股东里的个人，里面有散户，也有没进前十、不必披露的机构和大户——<b>没有单独的「散户占比」这个公开数据</b>，这个数只能当上限看。':'')+
+        (ins.partial?'这一期是'+(ins.date.slice(5,7)==='03'?'一':'三')+'季报：基金只披露前十大重仓股，机构家数和占比会比半年报、年报偏少，和相邻两期不能直接比。':'')+'</p>'+
+        '<p>最近几期机构合计：'+r.inst.history.map(function(x){return x.date.slice(0,7)+' '+x.free_ratio.toFixed(2)+'%（'+x.count+' 家'+(x.partial?'，季报不全':'')+'）'}).join(' → ')+'</p>';
+    }
+    if(top){
+      h+='<h4>十大流通股东<small>'+top.date+'，合计占流通股 '+top.sum_ratio.toFixed(2)+'%</small></h4><table class="shtab">'+top.rows.map(function(x){
+        return '<tr><td class="g">'+x.rank+'</td><td>'+esc(x.name)+'</td><td class="g">'+(x.is_org?esc(x.type||'机构'):'个人')+'</td><td class="r">'+x.free_ratio.toFixed(2)+'%</td><td class="r g">'+esc(chgTxt(x.change))+'</td></tr>'}).join('')+'</table>';
+    }
+    h+='<p>数据来自'+esc(r.source_name)+'，都是定期报告里披露的、报告期末那一天的情况，一个季度更新一次，不代表现在；不是买卖信号。</p>';
+    $('shBody').innerHTML=h;box.hidden=false;
+  }
+  function maybeHolders(){
+    var code=S.code;
+    if(!API||!/^\d{6}$/.test(code)){$('shBox').hidden=true;return}
+    if(shCode===code)return;
+    shCode=code;renderHolders();
+    if(shS[code])return;
+    fetch(API+'shareholders?code='+encodeURIComponent(code),{credentials:'same-origin'}).then(function(r){return r.ok?r.json():null}).then(function(j){
+      if(j){shS[code]=j;if(S.code===code)renderHolders()}else if(shCode===code)shCode='';
+    }).catch(function(){if(shCode===code)shCode=''});
+  }
   var dayS=null,dayAt=0,dayCode='';
   function maybeDayState(q){
     if(!API||!window.T0Ind||!q||!q.is_today){if(dayS){dayS=null;renderQuote();render()}return}
@@ -942,7 +1001,7 @@ label.autochk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color
       if(q.is_today)S.closeP=q.closed?q.price:0;              // 已收盘（行情时间 ≥ 15:00）：最新价就是今日收盘价；盘中没有收盘价
       if((S.openP!==oldOpen||S.closeP!==oldClose)&&hasContent())save();   // 当天已有记录：把行情里的开盘价/收盘价同步进去
       else lsSave();
-      renderQuote();render();maybeDayState(q);maybeMarket();maybeFlow(q);
+      renderQuote();render();maybeDayState(q);maybeMarket();maybeFlow(q);maybeHolders();
       var t=q.quote_time?q.quote_time.replace('T',' ').slice(0,19):'',src=q.source==='sina'?'新浪财经':'腾讯财经';
       var base='今开 '+(q.open>0?pf(q.open):'—')+'　昨收 '+pf(q.prev_close)+'　最高 '+pf(q.high)+'　最低 '+pf(q.low)+'（'+t+'，'+src+'）';
       if(q.closed)setQuote(base+'。已收盘：当前价就是今日收盘价（已自动记入当天记录）。价格都来自行情，不能手动改。');
