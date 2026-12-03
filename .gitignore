@@ -19,3 +19,6 @@ __pycache__/
 # 技能是使用者自己的方法，不随代码分发；只保留目录说明
 /skills/*
 !/skills/README.md
+
+# 回测用的行情数据：体积大、可以重新下载
+/research/data/
