@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Any
 
-from . import calc, chips, db, fundflow, indicators, klines, lhb, market, positioning, quotes, riskcheck, shareholders, skills
+from . import calc, chips, db, fundflow, indicators, klines, lhb, market, positioning, quotes, riskcheck, shareholders, similar, skills
 from . import search as stock_search
 from .agent import Tool
 
@@ -215,6 +215,25 @@ def _chips(args: dict[str, Any]) -> dict[str, Any]:
                     "引用时要说明是估算。它只描述成本大致在哪，不是支撑位、压力位，也不是买卖信号，不能据此推断之后的涨跌。"}
 
 
+def _similar(args: dict[str, Any]) -> dict[str, Any]:
+    r = similar.get(_code(args))
+    m = str(r["main_horizon"])
+
+    def row(c: dict[str, Any]) -> dict[str, Any]:
+        h = c["horizons"][m]
+        return {"condition": c["name"], "times_in_backtest": h["n"], "pct_up_after_5d": h["up_pct"], "avg_return_after_5d_pct": h["mean"],
+                "excess_vs_same_day_market_pct": h["excess"], "t": h["t"], "last_year_excess_pct": h["oos_excess"], "conclusion": c["verdict_text"]}
+
+    return {"code": r["code"], "conditions_checked_on": r["as_of"], "conditions_met": [row(c) for c in r["conditions"] if c["active"]],
+            "met_in_last_10_days": r["recent"],
+            "baseline_any_day": {"pct_up_after_5d": r["baseline"][m]["up_pct"], "avg_return_after_5d_pct": r["baseline"][m]["mean"]},
+            "sample": r["sample"], "method": r["method"],
+            "note": "这是历史统计，不是预测。回测的总体结论是：布林带、MACD、KDJ、量比这些条件，大多数出现之后的涨跌和同一天的其他股票没有区别。"
+                    "「跌破下轨后上涨占比更高」这类数字多半是大盘反弹带的，要看 excess_vs_same_day_market_pct（减掉当天所有股票平均之后的部分）和 conclusion。"
+                    "引用时必须同时给出基准（baseline_any_day）和 conclusion，不能只说上涨占比；不能把它说成上涨或下跌的概率，也不能据此给买卖建议。"
+                    "conditions_met 为空表示这一天没有满足任何一个被检验过的条件。没扣交易成本。"}
+
+
 def _position_size(args: dict[str, Any]) -> dict[str, Any]:
     return positioning.size(args.get("equity"), args.get("risk_pct"), args.get("entry"), args.get("stop"), args.get("stop_pct"), args.get("kelly_pct"), args.get("add_prices"))
 
@@ -271,6 +290,9 @@ def _base(user: str) -> dict[str, Tool]:
         "get_chip_distribution": Tool("估算筹码分布", "按日 K 线估算一只股票的筹码分布：成本在现价以下的筹码占多少、平均成本、90% 和 70% 筹码所在的价格区间、筹码最密的几个价位。"
                                       "用户问筹码分布、获利盘、套牢盘、平均成本、筹码集中度时用。",
                                       {"type": "object", "properties": {"code": CODE_ARG}, "required": ["code"], "additionalProperties": False}, _chips),
+        "get_similar_history": Tool("历史相似情形统计", "一只股票最近一个完整交易日满足了哪些技术条件（布林带、MACD、KDJ、量比），以及回测里这些条件出现之后 5 天的涨跌和平时比怎么样。"
+                                    "用户问「这种情况以前之后怎么走」「金叉 / 跌破下轨 / 放量之后一般会涨吗」「接下来涨的概率」时用。它是历史统计，不是预测。",
+                                    {"type": "object", "properties": {"code": CODE_ARG}, "required": ["code"], "additionalProperties": False}, _similar),
         "calc_breadth": Tool("算市场广度", "把涨、平、跌三个家数（从 get_market 取）换算成市场广度（上涨家数占比）和所在档位。",
                              {"type": "object", "properties": {"up_count": {"type": "integer"}, "flat_count": {"type": "integer"}, "down_count": {"type": "integer"}},
                               "required": ["up_count", "down_count"], "additionalProperties": False}, _breadth),

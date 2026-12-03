@@ -38,6 +38,7 @@ from . import accounts, agent, agent_tools, calc, db, holdings, klines, market, 
 from . import fundflow
 from . import shareholders
 from . import chips
+from . import similar
 from . import skills
 from . import search as stock_search
 
@@ -831,6 +832,12 @@ def get_minute(code: CodeQ, user: str = Depends(current_user)):
 def get_fundflow(code: CodeQ, user: str = Depends(current_user)):
     """今天到现在的主力资金净额、超大单 / 大单 / 中单 / 小单的净额，和一分钟一个点的走势（东方财富口径）。取不到就是 502，页面不显示这一块。"""
     return _market_data(code, user, fundflow.get_flow)
+
+
+@app.get("/api/similar")
+def get_similar(code: CodeQ, user: str = Depends(current_user)):
+    """历史相似情形统计：最近一个完整交易日满足了哪些条件，以及回测里这些条件之后几天的涨跌和平时比怎么样。不是预测。"""
+    return _market_data(code, user, similar.get)
 
 
 @app.get("/api/chips")

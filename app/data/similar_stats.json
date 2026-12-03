@@ -1,0 +1,1517 @@
+{
+ "_about": "由 research/similar_backtest.py 回测、research/export_stats.py 整理生成，不要手改",
+ "sample": "从沪深 5738 只股票（含已退市的）里随机抽 1500 只，2021-12-03 ~ 2026-12-02 的前复权日 K；不含 ST 和上市不满 60 个交易日的",
+ "method": "条件在当天收盘后才知道，按第二天开盘价买入、持有到第 N 天收盘算；第二天一字涨停买不进的不算；没扣交易成本",
+ "as_of": "2026-12-02",
+ "main_horizon": 5,
+ "baseline": {
+  "1": {
+   "n": 1618536,
+   "up_pct": 48.3,
+   "mean": 0.08,
+   "median": 0.0
+  },
+  "3": {
+   "n": 1615726,
+   "up_pct": 47.7,
+   "mean": 0.15,
+   "median": -0.14
+  },
+  "5": {
+   "n": 1612917,
+   "up_pct": 47.6,
+   "mean": 0.21,
+   "median": -0.21
+  },
+  "10": {
+   "n": 1605898,
+   "up_pct": 47.6,
+   "mean": 0.34,
+   "median": -0.33
+  }
+ },
+ "conditions": [
+  {
+   "name": "布林｜收盘跌破下轨",
+   "group": "布林",
+   "label": "收盘跌破下轨",
+   "verdict": "none",
+   "verdict_text": "和同一天的其他股票相比，没有区别",
+   "horizons": {
+    "1": {
+     "n": 93628,
+     "up_pct": 51.9,
+     "mean": 0.1,
+     "median": 0.16,
+     "excess": -0.03,
+     "t": -0.9,
+     "is_excess": 0.0,
+     "oos_excess": -0.15,
+     "oos_t": -2.0,
+     "years_positive": "3/6"
+    },
+    "3": {
+     "n": 93619,
+     "up_pct": 52.8,
+     "mean": 0.56,
+     "median": 0.31,
+     "excess": -0.14,
+     "t": -2.0,
+     "is_excess": -0.1,
+     "oos_excess": -0.31,
+     "oos_t": -2.2,
+     "years_positive": "1/6"
+    },
+    "5": {
+     "n": 93356,
+     "up_pct": 53.8,
+     "mean": 1.01,
+     "median": 0.52,
+     "excess": -0.14,
+     "t": -1.4,
+     "is_excess": -0.09,
+     "oos_excess": -0.34,
+     "oos_t": -1.7,
+     "years_positive": "2/6"
+    },
+    "10": {
+     "n": 90842,
+     "up_pct": 51.8,
+     "mean": 1.17,
+     "median": 0.35,
+     "excess": -0.27,
+     "t": -1.6,
+     "is_excess": -0.24,
+     "oos_excess": -0.4,
+     "oos_t": -0.9,
+     "years_positive": "1/6"
+    }
+   }
+  },
+  {
+   "name": "布林｜盘中碰下轨、收回轨内",
+   "group": "布林",
+   "label": "盘中碰下轨、收回轨内",
+   "verdict": "none",
+   "verdict_text": "和同一天的其他股票相比，没有区别",
+   "horizons": {
+    "1": {
+     "n": 107081,
+     "up_pct": 47.8,
+     "mean": 0.02,
+     "median": 0.0,
+     "excess": -0.01,
+     "t": -0.4,
+     "is_excess": 0.0,
+     "oos_excess": -0.06,
+     "oos_t": -1.1,
+     "years_positive": "2/6"
+    },
+    "3": {
+     "n": 107046,
+     "up_pct": 47.7,
+     "mean": 0.06,
+     "median": -0.15,
+     "excess": -0.02,
+     "t": -0.4,
+     "is_excess": -0.03,
+     "oos_excess": 0.02,
+     "oos_t": 0.2,
+     "years_positive": "2/6"
+    },
+    "5": {
+     "n": 106337,
+     "up_pct": 48.3,
+     "mean": 0.19,
+     "median": -0.14,
+     "excess": -0.03,
+     "t": -0.3,
+     "is_excess": -0.07,
+     "oos_excess": 0.14,
+     "oos_t": 0.7,
+     "years_positive": "3/6"
+    },
+    "10": {
+     "n": 105080,
+     "up_pct": 47.3,
+     "mean": 0.15,
+     "median": -0.38,
+     "excess": -0.06,
+     "t": -0.5,
+     "is_excess": -0.11,
+     "oos_excess": 0.13,
+     "oos_t": 0.5,
+     "years_positive": "3/6"
+    }
+   }
+  },
+  {
+   "name": "布林｜昨天在下轨下、今天收回",
+   "group": "布林",
+   "label": "昨天在下轨下、今天收回",
+   "verdict": "none",
+   "verdict_text": "和同一天的其他股票相比，没有区别",
+   "horizons": {
+    "1": {
+     "n": 49143,
+     "up_pct": 50.1,
+     "mean": 0.21,
+     "median": 0.03,
+     "excess": -0.04,
+     "t": -1.2,
+     "is_excess": -0.04,
+     "oos_excess": -0.07,
+     "oos_t": -0.8,
+     "years_positive": "1/6"
+    },
+    "3": {
+     "n": 49139,
+     "up_pct": 52.4,
+     "mean": 0.46,
+     "median": 0.27,
+     "excess": -0.09,
+     "t": -1.3,
+     "is_excess": -0.08,
+     "oos_excess": -0.16,
+     "oos_t": -0.9,
+     "years_positive": "1/6"
+    },
+    "5": {
+     "n": 48566,
+     "up_pct": 52.7,
+     "mean": 0.7,
+     "median": 0.34,
+     "excess": -0.08,
+     "t": -0.7,
+     "is_excess": -0.06,
+     "oos_excess": -0.15,
+     "oos_t": -0.6,
+     "years_positive": "3/6"
+    },
+    "10": {
+     "n": 47752,
+     "up_pct": 50.5,
+     "mean": 0.55,
+     "median": 0.13,
+     "excess": -0.18,
+     "t": -1.1,
+     "is_excess": -0.18,
+     "oos_excess": -0.16,
+     "oos_t": -0.4,
+     "years_positive": "2/6"
+    }
+   }
+  },
+  {
+   "name": "布林｜收盘突破上轨",
+   "group": "布林",
+   "label": "收盘突破上轨",
+   "verdict": "faded",
+   "verdict_text": "前四年之后 5 天平均跑输 0.87 个百分点，最近一年已经不明显（-0.28）",
+   "horizons": {
+    "1": {
+     "n": 99469,
+     "up_pct": 45.3,
+     "mean": 0.05,
+     "median": -0.19,
+     "excess": 0.09,
+     "t": 2.6,
+     "is_excess": 0.06,
+     "oos_excess": 0.23,
+     "oos_t": 2.9,
+     "years_positive": "5/6"
+    },
+    "3": {
+     "n": 99378,
+     "up_pct": 43.7,
+     "mean": -0.09,
+     "median": -0.6,
+     "excess": -0.36,
+     "t": -4.6,
+     "is_excess": -0.45,
+     "oos_excess": -0.02,
+     "oos_t": -0.1,
+     "years_positive": "0/6"
+    },
+    "5": {
+     "n": 99335,
+     "up_pct": 42.5,
+     "mean": -0.35,
+     "median": -0.94,
+     "excess": -0.76,
+     "t": -6.1,
+     "is_excess": -0.87,
+     "oos_excess": -0.28,
+     "oos_t": -1.0,
+     "years_positive": "0/6"
+    },
+    "10": {
+     "n": 99245,
+     "up_pct": 42.9,
+     "mean": -0.34,
+     "median": -1.25,
+     "excess": -1.26,
+     "t": -6.3,
+     "is_excess": -1.43,
+     "oos_excess": -0.55,
+     "oos_t": -1.2,
+     "years_positive": "1/6"
+    }
+   }
+  },
+  {
+   "name": "MACD｜金叉",
+   "group": "MACD",
+   "label": "金叉",
+   "verdict": "none",
+   "verdict_text": "和同一天的其他股票相比，没有区别",
+   "horizons": {
+    "1": {
+     "n": 63454,
+     "up_pct": 47.9,
+     "mean": 0.14,
+     "median": 0.0,
+     "excess": 0.03,
+     "t": 0.9,
+     "is_excess": 0.02,
+     "oos_excess": 0.04,
+     "oos_t": 0.6,
+     "years_positive": "4/6"
+    },
+    "3": {
+     "n": 62828,
+     "up_pct": 47.4,
+     "mean": 0.22,
+     "median": -0.16,
+     "excess": -0.08,
+     "t": -1.4,
+     "is_excess": -0.12,
+     "oos_excess": 0.1,
+     "oos_t": 0.9,
+     "years_positive": "1/6"
+    },
+    "5": {
+     "n": 62652,
+     "up_pct": 46.8,
+     "mean": 0.2,
+     "median": -0.28,
+     "excess": -0.2,
+     "t": -2.8,
+     "is_excess": -0.25,
+     "oos_excess": 0.02,
+     "oos_t": 0.1,
+     "years_positive": "1/6"
+    },
+    "10": {
+     "n": 62569,
+     "up_pct": 47.2,
+     "mean": 0.23,
+     "median": -0.43,
+     "excess": -0.38,
+     "t": -3.4,
+     "is_excess": -0.4,
+     "oos_excess": -0.28,
+     "oos_t": -1.1,
+     "years_positive": "0/6"
+    }
+   }
+  },
+  {
+   "name": "MACD｜零轴下金叉",
+   "group": "MACD",
+   "label": "零轴下金叉",
+   "verdict": "none",
+   "verdict_text": "和同一天的其他股票相比，没有区别",
+   "horizons": {
+    "1": {
+     "n": 41456,
+     "up_pct": 49.3,
+     "mean": 0.2,
+     "median": 0.0,
+     "excess": 0.05,
+     "t": 1.5,
+     "is_excess": 0.06,
+     "oos_excess": 0.03,
+     "oos_t": 0.3,
+     "years_positive": "5/6"
+    },
+    "3": {
+     "n": 40860,
+     "up_pct": 48.6,
+     "mean": 0.33,
+     "median": 0.0,
+     "excess": -0.01,
+     "t": -0.1,
+     "is_excess": -0.02,
+     "oos_excess": 0.04,
+     "oos_t": 0.3,
+     "years_positive": "2/6"
+    },
+    "5": {
+     "n": 40692,
+     "up_pct": 48.1,
+     "mean": 0.36,
+     "median": -0.14,
+     "excess": -0.11,
+     "t": -1.3,
+     "is_excess": -0.12,
+     "oos_excess": -0.06,
+     "oos_t": -0.3,
+     "years_positive": "1/6"
+    },
+    "10": {
+     "n": 40629,
+     "up_pct": 49.1,
+     "mean": 0.51,
+     "median": -0.08,
+     "excess": -0.29,
+     "t": -2.1,
+     "is_excess": -0.27,
+     "oos_excess": -0.37,
+     "oos_t": -1.0,
+     "years_positive": "0/6"
+    }
+   }
+  },
+  {
+   "name": "MACD｜零轴上金叉",
+   "group": "MACD",
+   "label": "零轴上金叉",
+   "verdict": "faded",
+   "verdict_text": "前四年之后 5 天平均跑输 0.53 个百分点，最近一年已经不明显（-0.25）",
+   "horizons": {
+    "1": {
+     "n": 21998,
+     "up_pct": 45.1,
+     "mean": 0.03,
+     "median": -0.19,
+     "excess": -0.02,
+     "t": -0.5,
+     "is_excess": -0.04,
+     "oos_excess": 0.04,
+     "oos_t": 0.4,
+     "years_positive": "3/6"
+    },
+    "3": {
+     "n": 21968,
+     "up_pct": 45.2,
+     "mean": 0.02,
+     "median": -0.38,
+     "excess": -0.25,
+     "t": -2.6,
+     "is_excess": -0.31,
+     "oos_excess": -0.01,
+     "oos_t": -0.0,
+     "years_positive": "0/6"
+    },
+    "5": {
+     "n": 21960,
+     "up_pct": 44.4,
+     "mean": -0.11,
+     "median": -0.58,
+     "excess": -0.48,
+     "t": -3.4,
+     "is_excess": -0.53,
+     "oos_excess": -0.25,
+     "oos_t": -0.7,
+     "years_positive": "0/6"
+    },
+    "10": {
+     "n": 21940,
+     "up_pct": 43.5,
+     "mean": -0.29,
+     "median": -1.14,
+     "excess": -0.95,
+     "t": -4.3,
+     "is_excess": -0.96,
+     "oos_excess": -0.92,
+     "oos_t": -1.2,
+     "years_positive": "0/6"
+    }
+   }
+  },
+  {
+   "name": "MACD｜死叉",
+   "group": "MACD",
+   "label": "死叉",
+   "verdict": "none",
+   "verdict_text": "和同一天的其他股票相比，没有区别",
+   "horizons": {
+    "1": {
+     "n": 63636,
+     "up_pct": 48.6,
+     "mean": 0.02,
+     "median": 0.0,
+     "excess": -0.03,
+     "t": -1.4,
+     "is_excess": -0.01,
+     "oos_excess": -0.12,
+     "oos_t": -2.2,
+     "years_positive": "2/6"
+    },
+    "3": {
+     "n": 63620,
+     "up_pct": 47.4,
+     "mean": 0.06,
+     "median": -0.17,
+     "excess": -0.09,
+     "t": -1.7,
+     "is_excess": -0.05,
+     "oos_excess": -0.24,
+     "oos_t": -1.7,
+     "years_positive": "2/6"
+    },
+    "5": {
+     "n": 63587,
+     "up_pct": 46.6,
+     "mean": 0.09,
+     "median": -0.34,
+     "excess": -0.11,
+     "t": -1.5,
+     "is_excess": -0.07,
+     "oos_excess": -0.27,
+     "oos_t": -1.3,
+     "years_positive": "3/6"
+    },
+    "10": {
+     "n": 63141,
+     "up_pct": 46.3,
+     "mean": 0.14,
+     "median": -0.58,
+     "excess": -0.3,
+     "t": -2.4,
+     "is_excess": -0.3,
+     "oos_excess": -0.3,
+     "oos_t": -0.8,
+     "years_positive": "1/6"
+    }
+   }
+  },
+  {
+   "name": "MACD｜零轴上死叉",
+   "group": "MACD",
+   "label": "零轴上死叉",
+   "verdict": "none",
+   "verdict_text": "和同一天的其他股票相比，没有区别",
+   "horizons": {
+    "1": {
+     "n": 40194,
+     "up_pct": 49.5,
+     "mean": 0.09,
+     "median": 0.0,
+     "excess": -0.02,
+     "t": -0.6,
+     "is_excess": 0.01,
+     "oos_excess": -0.13,
+     "oos_t": -1.8,
+     "years_positive": "3/6"
+    },
+    "3": {
+     "n": 40181,
+     "up_pct": 48.4,
+     "mean": 0.2,
+     "median": -0.09,
+     "excess": -0.1,
+     "t": -1.4,
+     "is_excess": -0.02,
+     "oos_excess": -0.39,
+     "oos_t": -2.0,
+     "years_positive": "3/6"
+    },
+    "5": {
+     "n": 40163,
+     "up_pct": 46.7,
+     "mean": 0.19,
+     "median": -0.33,
+     "excess": -0.19,
+     "t": -1.8,
+     "is_excess": -0.11,
+     "oos_excess": -0.51,
+     "oos_t": -1.6,
+     "years_positive": "2/6"
+    },
+    "10": {
+     "n": 40083,
+     "up_pct": 46.2,
+     "mean": 0.14,
+     "median": -0.63,
+     "excess": -0.48,
+     "t": -2.4,
+     "is_excess": -0.42,
+     "oos_excess": -0.72,
+     "oos_t": -1.0,
+     "years_positive": "1/6"
+    }
+   }
+  },
+  {
+   "name": "MACD｜零轴下死叉",
+   "group": "MACD",
+   "label": "零轴下死叉",
+   "verdict": "none",
+   "verdict_text": "和同一天的其他股票相比，没有区别",
+   "horizons": {
+    "1": {
+     "n": 23442,
+     "up_pct": 47.2,
+     "mean": -0.1,
+     "median": -0.04,
+     "excess": -0.06,
+     "t": -1.6,
+     "is_excess": -0.05,
+     "oos_excess": -0.07,
+     "oos_t": -0.9,
+     "years_positive": "2/6"
+    },
+    "3": {
+     "n": 23439,
+     "up_pct": 45.8,
+     "mean": -0.18,
+     "median": -0.27,
+     "excess": -0.12,
+     "t": -1.9,
+     "is_excess": -0.12,
+     "oos_excess": -0.1,
+     "oos_t": -0.7,
+     "years_positive": "1/6"
+    },
+    "5": {
+     "n": 23424,
+     "up_pct": 46.3,
+     "mean": -0.08,
+     "median": -0.35,
+     "excess": -0.17,
+     "t": -1.9,
+     "is_excess": -0.15,
+     "oos_excess": -0.28,
+     "oos_t": -1.2,
+     "years_positive": "0/6"
+    },
+    "10": {
+     "n": 23058,
+     "up_pct": 46.6,
+     "mean": 0.14,
+     "median": -0.51,
+     "excess": -0.26,
+     "t": -1.8,
+     "is_excess": -0.22,
+     "oos_excess": -0.4,
+     "oos_t": -1.3,
+     "years_positive": "1/6"
+    }
+   }
+  },
+  {
+   "name": "KDJ｜J < 0",
+   "group": "KDJ",
+   "label": "J < 0",
+   "verdict": "none",
+   "verdict_text": "和同一天的其他股票相比，没有区别",
+   "horizons": {
+    "1": {
+     "n": 153484,
+     "up_pct": 52.0,
+     "mean": 0.14,
+     "median": 0.15,
+     "excess": -0.02,
+     "t": -1.0,
+     "is_excess": -0.02,
+     "oos_excess": -0.05,
+     "oos_t": -0.9,
+     "years_positive": "2/6"
+    },
+    "3": {
+     "n": 153472,
+     "up_pct": 50.0,
+     "mean": 0.26,
+     "median": 0.0,
+     "excess": -0.1,
+     "t": -1.8,
+     "is_excess": -0.09,
+     "oos_excess": -0.13,
+     "oos_t": -0.9,
+     "years_positive": "2/6"
+    },
+    "5": {
+     "n": 153253,
+     "up_pct": 49.4,
+     "mean": 0.34,
+     "median": 0.0,
+     "excess": -0.17,
+     "t": -2.1,
+     "is_excess": -0.17,
+     "oos_excess": -0.15,
+     "oos_t": -0.6,
+     "years_positive": "1/6"
+    },
+    "10": {
+     "n": 150858,
+     "up_pct": 47.5,
+     "mean": 0.35,
+     "median": -0.36,
+     "excess": -0.35,
+     "t": -2.4,
+     "is_excess": -0.37,
+     "oos_excess": -0.27,
+     "oos_t": -0.6,
+     "years_positive": "2/6"
+    }
+   }
+  },
+  {
+   "name": "KDJ｜J > 100",
+   "group": "KDJ",
+   "label": "J > 100",
+   "verdict": "faded",
+   "verdict_text": "前四年之后 5 天平均跑输 0.97 个百分点，最近一年已经不明显（-0.10）",
+   "horizons": {
+    "1": {
+     "n": 101779,
+     "up_pct": 46.1,
+     "mean": -0.02,
+     "median": -0.08,
+     "excess": -0.08,
+     "t": -2.0,
+     "is_excess": -0.14,
+     "oos_excess": 0.15,
+     "oos_t": 1.8,
+     "years_positive": "1/6"
+    },
+    "3": {
+     "n": 101285,
+     "up_pct": 45.7,
+     "mean": 0.04,
+     "median": -0.27,
+     "excess": -0.46,
+     "t": -5.0,
+     "is_excess": -0.59,
+     "oos_excess": 0.06,
+     "oos_t": 0.3,
+     "years_positive": "1/6"
+    },
+    "5": {
+     "n": 101244,
+     "up_pct": 47.0,
+     "mean": 0.01,
+     "median": -0.23,
+     "excess": -0.8,
+     "t": -5.6,
+     "is_excess": -0.97,
+     "oos_excess": -0.1,
+     "oos_t": -0.4,
+     "years_positive": "0/6"
+    },
+    "10": {
+     "n": 101174,
+     "up_pct": 49.5,
+     "mean": 0.35,
+     "median": 0.0,
+     "excess": -1.03,
+     "t": -5.2,
+     "is_excess": -1.28,
+     "oos_excess": -0.02,
+     "oos_t": -0.1,
+     "years_positive": "0/6"
+    }
+   }
+  },
+  {
+   "name": "KDJ｜低位金叉（D < 20）",
+   "group": "KDJ",
+   "label": "低位金叉（D < 20）",
+   "verdict": "none",
+   "verdict_text": "和同一天的其他股票相比，没有区别",
+   "horizons": {
+    "1": {
+     "n": 32568,
+     "up_pct": 50.3,
+     "mean": 0.21,
+     "median": 0.05,
+     "excess": 0.03,
+     "t": 0.7,
+     "is_excess": 0.03,
+     "oos_excess": 0.0,
+     "oos_t": 0.0,
+     "years_positive": "5/6"
+    },
+    "3": {
+     "n": 32549,
+     "up_pct": 49.6,
+     "mean": 0.39,
+     "median": 0.0,
+     "excess": -0.13,
+     "t": -1.7,
+     "is_excess": -0.15,
+     "oos_excess": -0.04,
+     "oos_t": -0.2,
+     "years_positive": "3/6"
+    },
+    "5": {
+     "n": 32074,
+     "up_pct": 50.0,
+     "mean": 0.49,
+     "median": 0.0,
+     "excess": -0.18,
+     "t": -1.8,
+     "is_excess": -0.22,
+     "oos_excess": -0.06,
+     "oos_t": -0.2,
+     "years_positive": "2/6"
+    },
+    "10": {
+     "n": 31928,
+     "up_pct": 48.6,
+     "mean": 0.56,
+     "median": -0.17,
+     "excess": -0.33,
+     "t": -2.1,
+     "is_excess": -0.42,
+     "oos_excess": 0.01,
+     "oos_t": 0.0,
+     "years_positive": "2/6"
+    }
+   }
+  },
+  {
+   "name": "KDJ｜高位死叉（D > 80）",
+   "group": "KDJ",
+   "label": "高位死叉（D > 80）",
+   "verdict": "none",
+   "verdict_text": "和同一天的其他股票相比，没有区别",
+   "horizons": {
+    "1": {
+     "n": 12195,
+     "up_pct": 50.8,
+     "mean": 0.28,
+     "median": 0.01,
+     "excess": 0.23,
+     "t": 3.1,
+     "is_excess": 0.25,
+     "oos_excess": 0.19,
+     "oos_t": 1.1,
+     "years_positive": "6/6"
+    },
+    "3": {
+     "n": 12190,
+     "up_pct": 49.9,
+     "mean": 0.2,
+     "median": 0.0,
+     "excess": -0.19,
+     "t": -1.3,
+     "is_excess": -0.24,
+     "oos_excess": 0.01,
+     "oos_t": 0.0,
+     "years_positive": "2/6"
+    },
+    "5": {
+     "n": 12188,
+     "up_pct": 50.5,
+     "mean": 0.31,
+     "median": 0.04,
+     "excess": -0.29,
+     "t": -1.4,
+     "is_excess": -0.33,
+     "oos_excess": -0.13,
+     "oos_t": -0.3,
+     "years_positive": "1/6"
+    },
+    "10": {
+     "n": 12172,
+     "up_pct": 51.4,
+     "mean": 0.68,
+     "median": 0.14,
+     "excess": -0.69,
+     "t": -2.1,
+     "is_excess": -0.7,
+     "oos_excess": -0.68,
+     "oos_t": -0.9,
+     "years_positive": "1/6"
+    }
+   }
+  },
+  {
+   "name": "量比｜> 2 且上涨",
+   "group": "量比",
+   "label": "> 2 且上涨",
+   "verdict": "faded",
+   "verdict_text": "前四年之后 5 天平均跑输 0.32 个百分点，最近一年已经不明显（-0.14）",
+   "horizons": {
+    "1": {
+     "n": 63762,
+     "up_pct": 46.7,
+     "mean": 0.14,
+     "median": -0.15,
+     "excess": 0.19,
+     "t": 6.6,
+     "is_excess": 0.19,
+     "oos_excess": 0.21,
+     "oos_t": 3.2,
+     "years_positive": "6/6"
+    },
+    "3": {
+     "n": 63676,
+     "up_pct": 44.8,
+     "mean": -0.05,
+     "median": -0.53,
+     "excess": -0.06,
+     "t": -1.1,
+     "is_excess": -0.1,
+     "oos_excess": 0.1,
+     "oos_t": 0.8,
+     "years_positive": "2/6"
+    },
+    "5": {
+     "n": 63609,
+     "up_pct": 43.6,
+     "mean": -0.11,
+     "median": -0.83,
+     "excess": -0.29,
+     "t": -3.8,
+     "is_excess": -0.32,
+     "oos_excess": -0.14,
+     "oos_t": -0.9,
+     "years_positive": "1/6"
+    },
+    "10": {
+     "n": 63510,
+     "up_pct": 43.7,
+     "mean": -0.05,
+     "median": -1.18,
+     "excess": -0.5,
+     "t": -4.4,
+     "is_excess": -0.5,
+     "oos_excess": -0.5,
+     "oos_t": -2.3,
+     "years_positive": "1/6"
+    }
+   }
+  },
+  {
+   "name": "量比｜> 2 且下跌",
+   "group": "量比",
+   "label": "> 2 且下跌",
+   "verdict": "none",
+   "verdict_text": "和同一天的其他股票相比，没有区别",
+   "horizons": {
+    "1": {
+     "n": 17724,
+     "up_pct": 49.7,
+     "mean": 0.35,
+     "median": 0.0,
+     "excess": 0.25,
+     "t": 5.7,
+     "is_excess": 0.25,
+     "oos_excess": 0.26,
+     "oos_t": 2.5,
+     "years_positive": "6/6"
+    },
+    "3": {
+     "n": 17710,
+     "up_pct": 48.8,
+     "mean": 0.51,
+     "median": -0.06,
+     "excess": -0.04,
+     "t": -0.6,
+     "is_excess": -0.03,
+     "oos_excess": -0.07,
+     "oos_t": -0.4,
+     "years_positive": "2/6"
+    },
+    "5": {
+     "n": 17694,
+     "up_pct": 50.0,
+     "mean": 0.79,
+     "median": 0.0,
+     "excess": -0.1,
+     "t": -1.0,
+     "is_excess": -0.1,
+     "oos_excess": -0.07,
+     "oos_t": -0.3,
+     "years_positive": "2/6"
+    },
+    "10": {
+     "n": 17617,
+     "up_pct": 49.4,
+     "mean": 1.04,
+     "median": 0.0,
+     "excess": -0.22,
+     "t": -1.4,
+     "is_excess": -0.14,
+     "oos_excess": -0.57,
+     "oos_t": -1.9,
+     "years_positive": "2/6"
+    }
+   }
+  },
+  {
+   "name": "量比｜> 3",
+   "group": "量比",
+   "label": "> 3",
+   "verdict": "none",
+   "verdict_text": "和同一天的其他股票相比，没有区别",
+   "horizons": {
+    "1": {
+     "n": 24703,
+     "up_pct": 47.0,
+     "mean": 0.29,
+     "median": -0.12,
+     "excess": 0.36,
+     "t": 8.7,
+     "is_excess": 0.35,
+     "oos_excess": 0.38,
+     "oos_t": 4.0,
+     "years_positive": "6/6"
+    },
+    "3": {
+     "n": 24683,
+     "up_pct": 44.3,
+     "mean": -0.14,
+     "median": -0.67,
+     "excess": -0.03,
+     "t": -0.4,
+     "is_excess": -0.05,
+     "oos_excess": 0.04,
+     "oos_t": 0.2,
+     "years_positive": "4/6"
+    },
+    "5": {
+     "n": 24665,
+     "up_pct": 43.1,
+     "mean": -0.25,
+     "median": -1.0,
+     "excess": -0.25,
+     "t": -2.4,
+     "is_excess": -0.27,
+     "oos_excess": -0.17,
+     "oos_t": -0.6,
+     "years_positive": "1/6"
+    },
+    "10": {
+     "n": 24623,
+     "up_pct": 42.4,
+     "mean": -0.33,
+     "median": -1.57,
+     "excess": -0.5,
+     "t": -3.2,
+     "is_excess": -0.48,
+     "oos_excess": -0.58,
+     "oos_t": -1.9,
+     "years_positive": "1/6"
+    }
+   }
+  },
+  {
+   "name": "量比｜< 0.5 且下跌",
+   "group": "量比",
+   "label": "< 0.5 且下跌",
+   "verdict": "none",
+   "verdict_text": "和同一天的其他股票相比，没有区别",
+   "horizons": {
+    "1": {
+     "n": 34246,
+     "up_pct": 49.0,
+     "mean": 0.08,
+     "median": 0.0,
+     "excess": 0.07,
+     "t": 2.4,
+     "is_excess": 0.09,
+     "oos_excess": 0.02,
+     "oos_t": 0.2,
+     "years_positive": "6/6"
+    },
+    "3": {
+     "n": 34237,
+     "up_pct": 47.1,
+     "mean": 0.09,
+     "median": -0.18,
+     "excess": -0.12,
+     "t": -2.0,
+     "is_excess": -0.06,
+     "oos_excess": -0.35,
+     "oos_t": -2.1,
+     "years_positive": "2/6"
+    },
+    "5": {
+     "n": 34234,
+     "up_pct": 47.7,
+     "mean": 0.27,
+     "median": -0.2,
+     "excess": -0.13,
+     "t": -1.7,
+     "is_excess": -0.07,
+     "oos_excess": -0.36,
+     "oos_t": -1.9,
+     "years_positive": "2/6"
+    },
+    "10": {
+     "n": 34167,
+     "up_pct": 46.7,
+     "mean": 0.35,
+     "median": -0.49,
+     "excess": -0.06,
+     "t": -0.4,
+     "is_excess": 0.07,
+     "oos_excess": -0.57,
+     "oos_t": -2.1,
+     "years_positive": "4/6"
+    }
+   }
+  },
+  {
+   "name": "量比｜< 0.5 且上涨",
+   "group": "量比",
+   "label": "< 0.5 且上涨",
+   "verdict": "down",
+   "verdict_text": "之后 5 天平均跑输同一天的其他股票 0.66 个百分点，最近一年也是",
+   "horizons": {
+    "1": {
+     "n": 21410,
+     "up_pct": 47.4,
+     "mean": -0.03,
+     "median": 0.0,
+     "excess": -0.24,
+     "t": -4.7,
+     "is_excess": -0.21,
+     "oos_excess": -0.34,
+     "oos_t": -2.8,
+     "years_positive": "0/6"
+    },
+    "3": {
+     "n": 21399,
+     "up_pct": 47.4,
+     "mean": -0.03,
+     "median": -0.15,
+     "excess": -0.48,
+     "t": -4.4,
+     "is_excess": -0.42,
+     "oos_excess": -0.71,
+     "oos_t": -2.6,
+     "years_positive": "0/6"
+    },
+    "5": {
+     "n": 21394,
+     "up_pct": 48.2,
+     "mean": 0.1,
+     "median": -0.12,
+     "excess": -0.66,
+     "t": -4.4,
+     "is_excess": -0.62,
+     "oos_excess": -0.8,
+     "oos_t": -2.1,
+     "years_positive": "1/6"
+    },
+    "10": {
+     "n": 21374,
+     "up_pct": 48.4,
+     "mean": 0.17,
+     "median": -0.21,
+     "excess": -0.84,
+     "t": -4.5,
+     "is_excess": -0.87,
+     "oos_excess": -0.7,
+     "oos_t": -1.5,
+     "years_positive": "1/6"
+    }
+   }
+  },
+  {
+   "name": "组合｜跌破下轨 + J < 0",
+   "group": "组合",
+   "label": "跌破下轨 + J < 0",
+   "verdict": "none",
+   "verdict_text": "和同一天的其他股票相比，没有区别",
+   "horizons": {
+    "1": {
+     "n": 46716,
+     "up_pct": 54.4,
+     "mean": 0.29,
+     "median": 0.27,
+     "excess": -0.02,
+     "t": -0.6,
+     "is_excess": 0.01,
+     "oos_excess": -0.15,
+     "oos_t": -1.4,
+     "years_positive": "3/6"
+    },
+    "3": {
+     "n": 46713,
+     "up_pct": 53.7,
+     "mean": 0.63,
+     "median": 0.36,
+     "excess": -0.19,
+     "t": -2.2,
+     "is_excess": -0.12,
+     "oos_excess": -0.46,
+     "oos_t": -2.4,
+     "years_positive": "1/6"
+    },
+    "5": {
+     "n": 46616,
+     "up_pct": 54.5,
+     "mean": 1.01,
+     "median": 0.58,
+     "excess": -0.23,
+     "t": -1.8,
+     "is_excess": -0.14,
+     "oos_excess": -0.59,
+     "oos_t": -2.4,
+     "years_positive": "3/6"
+    },
+    "10": {
+     "n": 45090,
+     "up_pct": 51.9,
+     "mean": 1.21,
+     "median": 0.35,
+     "excess": -0.34,
+     "t": -1.8,
+     "is_excess": -0.26,
+     "oos_excess": -0.66,
+     "oos_t": -1.3,
+     "years_positive": "2/6"
+    }
+   }
+  },
+  {
+   "name": "组合｜跌破下轨 + 量比 > 2",
+   "group": "组合",
+   "label": "跌破下轨 + 量比 > 2",
+   "verdict": "none",
+   "verdict_text": "和同一天的其他股票相比，没有区别",
+   "horizons": {
+    "1": {
+     "n": 5473,
+     "up_pct": 53.1,
+     "mean": 0.28,
+     "median": 0.27,
+     "excess": -0.01,
+     "t": -0.1,
+     "is_excess": 0.01,
+     "oos_excess": -0.06,
+     "oos_t": -0.3,
+     "years_positive": "1/6"
+    },
+    "3": {
+     "n": 5473,
+     "up_pct": 56.3,
+     "mean": 1.31,
+     "median": 0.72,
+     "excess": -0.09,
+     "t": -0.7,
+     "is_excess": -0.14,
+     "oos_excess": 0.11,
+     "oos_t": 0.3,
+     "years_positive": "2/6"
+    },
+    "5": {
+     "n": 5472,
+     "up_pct": 58.9,
+     "mean": 2.32,
+     "median": 1.33,
+     "excess": -0.06,
+     "t": -0.3,
+     "is_excess": -0.07,
+     "oos_excess": -0.01,
+     "oos_t": -0.0,
+     "years_positive": "4/6"
+    },
+    "10": {
+     "n": 5430,
+     "up_pct": 58.7,
+     "mean": 3.31,
+     "median": 1.75,
+     "excess": 0.01,
+     "t": 0.0,
+     "is_excess": 0.03,
+     "oos_excess": -0.07,
+     "oos_t": -0.1,
+     "years_positive": "3/6"
+    }
+   }
+  },
+  {
+   "name": "组合｜跌破下轨 + 量比 < 0.7",
+   "group": "组合",
+   "label": "跌破下轨 + 量比 < 0.7",
+   "verdict": "none",
+   "verdict_text": "和同一天的其他股票相比，没有区别",
+   "horizons": {
+    "1": {
+     "n": 12036,
+     "up_pct": 49.9,
+     "mean": -0.06,
+     "median": 0.0,
+     "excess": 0.01,
+     "t": 0.3,
+     "is_excess": 0.06,
+     "oos_excess": -0.14,
+     "oos_t": -1.2,
+     "years_positive": "4/6"
+    },
+    "3": {
+     "n": 12036,
+     "up_pct": 49.1,
+     "mean": 0.1,
+     "median": 0.0,
+     "excess": -0.22,
+     "t": -2.2,
+     "is_excess": -0.11,
+     "oos_excess": -0.61,
+     "oos_t": -3.3,
+     "years_positive": "2/6"
+    },
+    "5": {
+     "n": 12009,
+     "up_pct": 50.2,
+     "mean": 0.28,
+     "median": 0.07,
+     "excess": -0.33,
+     "t": -2.3,
+     "is_excess": -0.29,
+     "oos_excess": -0.47,
+     "oos_t": -1.5,
+     "years_positive": "2/6"
+    },
+    "10": {
+     "n": 11830,
+     "up_pct": 48.0,
+     "mean": 0.19,
+     "median": -0.23,
+     "excess": -0.51,
+     "t": -2.1,
+     "is_excess": -0.48,
+     "oos_excess": -0.62,
+     "oos_t": -1.3,
+     "years_positive": "1/6"
+    }
+   }
+  },
+  {
+   "name": "组合｜零轴下金叉 + 量比 > 1.5",
+   "group": "组合",
+   "label": "零轴下金叉 + 量比 > 1.5",
+   "verdict": "none",
+   "verdict_text": "和同一天的其他股票相比，没有区别",
+   "horizons": {
+    "1": {
+     "n": 11559,
+     "up_pct": 49.2,
+     "mean": 0.23,
+     "median": 0.0,
+     "excess": 0.12,
+     "t": 2.3,
+     "is_excess": 0.1,
+     "oos_excess": 0.16,
+     "oos_t": 1.3,
+     "years_positive": "5/6"
+    },
+    "3": {
+     "n": 11446,
+     "up_pct": 47.9,
+     "mean": 0.34,
+     "median": -0.13,
+     "excess": -0.09,
+     "t": -0.9,
+     "is_excess": -0.11,
+     "oos_excess": -0.02,
+     "oos_t": -0.1,
+     "years_positive": "1/6"
+    },
+    "5": {
+     "n": 11390,
+     "up_pct": 47.2,
+     "mean": 0.51,
+     "median": -0.29,
+     "excess": -0.21,
+     "t": -1.7,
+     "is_excess": -0.18,
+     "oos_excess": -0.32,
+     "oos_t": -1.3,
+     "years_positive": "1/6"
+    },
+    "10": {
+     "n": 11368,
+     "up_pct": 47.1,
+     "mean": 0.4,
+     "median": -0.45,
+     "excess": -0.37,
+     "t": -2.1,
+     "is_excess": -0.37,
+     "oos_excess": -0.38,
+     "oos_t": -1.0,
+     "years_positive": "0/6"
+    }
+   }
+  },
+  {
+   "name": "组合｜KDJ 低位金叉 + MACD 柱在缩短",
+   "group": "组合",
+   "label": "KDJ 低位金叉 + MACD 柱在缩短",
+   "verdict": "none",
+   "verdict_text": "和同一天的其他股票相比，没有区别",
+   "horizons": {
+    "1": {
+     "n": 31088,
+     "up_pct": 50.6,
+     "mean": 0.24,
+     "median": 0.07,
+     "excess": 0.03,
+     "t": 0.7,
+     "is_excess": 0.03,
+     "oos_excess": 0.0,
+     "oos_t": 0.0,
+     "years_positive": "5/6"
+    },
+    "3": {
+     "n": 31069,
+     "up_pct": 49.5,
+     "mean": 0.36,
+     "median": 0.0,
+     "excess": -0.14,
+     "t": -1.9,
+     "is_excess": -0.17,
+     "oos_excess": -0.03,
+     "oos_t": -0.1,
+     "years_positive": "2/6"
+    },
+    "5": {
+     "n": 30594,
+     "up_pct": 49.8,
+     "mean": 0.43,
+     "median": 0.0,
+     "excess": -0.21,
+     "t": -2.1,
+     "is_excess": -0.25,
+     "oos_excess": -0.05,
+     "oos_t": -0.2,
+     "years_positive": "3/6"
+    },
+    "10": {
+     "n": 30471,
+     "up_pct": 48.3,
+     "mean": 0.49,
+     "median": -0.22,
+     "excess": -0.33,
+     "t": -2.1,
+     "is_excess": -0.42,
+     "oos_excess": 0.03,
+     "oos_t": 0.1,
+     "years_positive": "2/6"
+    }
+   }
+  },
+  {
+   "name": "组合｜突破上轨 + 量比 > 2",
+   "group": "组合",
+   "label": "突破上轨 + 量比 > 2",
+   "verdict": "faded",
+   "verdict_text": "前四年之后 5 天平均跑输 0.83 个百分点，最近一年已经不明显（+0.16）",
+   "horizons": {
+    "1": {
+     "n": 33149,
+     "up_pct": 44.7,
+     "mean": 0.03,
+     "median": -0.3,
+     "excess": 0.3,
+     "t": 5.9,
+     "is_excess": 0.23,
+     "oos_excess": 0.56,
+     "oos_t": 4.8,
+     "years_positive": "6/6"
+    },
+    "3": {
+     "n": 33133,
+     "up_pct": 41.8,
+     "mean": -0.46,
+     "median": -1.02,
+     "excess": -0.23,
+     "t": -2.2,
+     "is_excess": -0.36,
+     "oos_excess": 0.29,
+     "oos_t": 1.3,
+     "years_positive": "2/6"
+    },
+    "5": {
+     "n": 33126,
+     "up_pct": 40.0,
+     "mean": -0.68,
+     "median": -1.47,
+     "excess": -0.63,
+     "t": -4.3,
+     "is_excess": -0.83,
+     "oos_excess": 0.16,
+     "oos_t": 0.5,
+     "years_positive": "2/6"
+    },
+    "10": {
+     "n": 33101,
+     "up_pct": 39.8,
+     "mean": -0.72,
+     "median": -2.07,
+     "excess": -1.17,
+     "t": -5.1,
+     "is_excess": -1.34,
+     "oos_excess": -0.48,
+     "oos_t": -1.0,
+     "years_positive": "1/6"
+    }
+   }
+  },
+  {
+   "name": "组合｜突破上轨 + J > 100",
+   "group": "组合",
+   "label": "突破上轨 + J > 100",
+   "verdict": "faded",
+   "verdict_text": "前四年之后 5 天平均跑输 1.66 个百分点，最近一年已经不明显（-0.31）",
+   "horizons": {
+    "1": {
+     "n": 33744,
+     "up_pct": 43.9,
+     "mean": -0.17,
+     "median": -0.21,
+     "excess": -0.14,
+     "t": -2.4,
+     "is_excess": -0.22,
+     "oos_excess": 0.17,
+     "oos_t": 1.5,
+     "years_positive": "2/6"
+    },
+    "3": {
+     "n": 33699,
+     "up_pct": 42.7,
+     "mean": -0.43,
+     "median": -0.73,
+     "excess": -0.77,
+     "t": -5.5,
+     "is_excess": -0.95,
+     "oos_excess": -0.04,
+     "oos_t": -0.2,
+     "years_positive": "0/6"
+    },
+    "5": {
+     "n": 33683,
+     "up_pct": 41.4,
+     "mean": -0.84,
+     "median": -1.08,
+     "excess": -1.39,
+     "t": -6.8,
+     "is_excess": -1.66,
+     "oos_excess": -0.31,
+     "oos_t": -0.9,
+     "years_positive": "0/6"
+    },
+    "10": {
+     "n": 33648,
+     "up_pct": 43.0,
+     "mean": -0.65,
+     "median": -1.24,
+     "excess": -1.88,
+     "t": -6.7,
+     "is_excess": -2.3,
+     "oos_excess": -0.1,
+     "oos_t": -0.2,
+     "years_positive": "1/6"
+    }
+   }
+  }
+ ]
+}
