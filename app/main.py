@@ -818,7 +818,7 @@ def _market_data(code: str, user: str, fn):
 
 
 @app.get("/api/kline")
-def get_kline(code: CodeQ, period: str = Query("m5", pattern="^(m5|m15)$"), user: str = Depends(current_user)):
+def get_kline(code: CodeQ, period: str = Query("m5", pattern="^(m5|m15|day)$"), user: str = Depends(current_user)):
     return _market_data(code, user, lambda c: klines.get_kline(c, period))
 
 

@@ -132,6 +132,7 @@ canvas{display:block;width:100%;touch-action:pan-y}
       <button type="button" role="tab" data-tab="minute" aria-selected="true">分时</button>
       <button type="button" role="tab" data-tab="m5" aria-selected="false">5 分钟</button>
       <button type="button" role="tab" data-tab="m15" aria-selected="false">15 分钟</button>
+      <button type="button" role="tab" data-tab="day" aria-selected="false">日 K</button>
       <span class="hint" id="src" style="margin-left:8px"></span>
     </div>
     <p class="legend" id="legend"></p>
@@ -151,7 +152,7 @@ canvas{display:block;width:100%;touch-action:pan-y}
   var sgn=function(v,d){return (v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(d==null?2:d)};
   var cls=function(v){return v>0?'up':v<0?'down':''};
   var KEYBASE='t0-helper-v4',code='',tab=LSget('t0-chart-tab')||'minute',D={},IND={},MK={},seq=0,timer=null,hover=null,stocks=[];
-  if(['minute','m5','m15'].indexOf(tab)<0)tab='minute';
+  if(['minute','m5','m15','day'].indexOf(tab)<0)tab='minute';
 
   function api(path){
     return fetch('api/'+path,{credentials:'same-origin'}).then(function(r){
@@ -166,6 +167,7 @@ canvas{display:block;width:100%;touch-action:pan-y}
     var my=++seq;
     if(!silent)$('auto').textContent='加载中…';
     var jobs={minute:api('minute?code='+code),m5:api('kline?code='+code+'&period=m5'),m15:api('kline?code='+code+'&period=m15'),quote:api('quote?code='+code)};
+    if(tab==='day')jobs.day=api('kline?code='+code+'&period=day');          // 日 K 一天才变一根，只在看它的时候取
     var keys=Object.keys(jobs);
     Promise.all(keys.map(function(k){return jobs[k].then(function(v){return {ok:true,v:v}},function(e){return {ok:false,e:e.message}})})).then(function(rs){
       if(my!==seq)return;
@@ -173,6 +175,7 @@ canvas{display:block;width:100%;touch-action:pan-y}
       keys.forEach(function(k,i){if(rs[i].ok)next[k]=rs[i].v;else next.err[k]=rs[i].e});
       D=next;IND={};MK={};
       ['m5','m15'].forEach(function(k){if(D[k]&&D[k].bars.length){IND[k]=T0Ind.compute(D[k].bars);MK[k]=T0Ind.markers(D[k].bars,IND[k],D[k].bars.length-SHOWMAX)}});
+      if(D.day&&D.day.bars.length)IND.day=T0Ind.compute(D.day.bars);          // 日 K 只算指标，不标正T / 反T（那些条件是按分钟级别定的）
       if(D.minute&&D.minute.points.length)MK.minute=T0Ind.minuteMarkers(D.minute.points);
       renderQuote();renderSignals();draw();schedule();
     });
@@ -228,7 +231,7 @@ canvas{display:block;width:100%;touch-action:pan-y}
     if(A.trend==='up'&&c!=='stop')v+=' <span>'+esc(A.trendText)+'</span>';
     $('verdict').innerHTML='<div class="verdict '+c+'">'+v+'</div>';
     $('warns').innerHTML=A.warns.map(function(w){return '<li>'+esc(w)+'</li>'}).join('')+
-      Object.keys(D.err||{}).map(function(k){return '<li>'+esc({minute:'分时',m5:'5 分钟 K 线',m15:'15 分钟 K 线',quote:'实时行情'}[k])+'没取到：'+esc(D.err[k])+'</li>'}).join('');
+      Object.keys(D.err||{}).map(function(k){return '<li>'+esc({minute:'分时',m5:'5 分钟 K 线',m15:'15 分钟 K 线',day:'日 K 线',quote:'实时行情'}[k])+'没取到：'+esc(D.err[k])+'</li>'}).join('');
     var last=D.m5&&D.m5.bars.length?D.m5.bars[D.m5.bars.length-1].t:(D.minute?D.minute.date:'');
     $('asof').textContent=last?'数据截至 '+last+'（最后一根 5 分钟 K 线）':'';
   }
@@ -274,6 +277,7 @@ canvas{display:block;width:100%;touch-action:pan-y}
     cv.hidden=false;empty.hidden=true;
     $('src').textContent='数据来源：'+({tencent:'腾讯财经',sina:'新浪财经'}[(D[tab]||{}).source]||'');
     if(tab==='minute')drawMinute();else drawK(D[tab].bars,IND[tab]);
+    if(tab==='day'){$('legend').textContent='日 K 线'+(D.day.adjusted?'是前复权价（分红、送转后历史价格往下调过，和当时盘面上的数不一样）':'')+'。这里只画 K 线和指标，不标正T / 反T 条件——那些条件是按分钟级别定的。';readout();return}
     var nf=0,nr=0,mk=MK[tab]||{};
     if(tab==='minute')Object.keys(mk).forEach(function(k){if(mk[k]==='fwd')nf++;else nr++});
     else{var ts=T0Ind.todayStart(D[tab].bars);Object.keys(mk).forEach(function(k){if(+k<ts)return;if(mk[k].fwd)nf++;if(mk[k].rev)nr++})}
@@ -335,14 +339,14 @@ canvas{display:block;width:100%;touch-action:pan-y}
     }
     var pad=(hi-lo)*0.09||hi*0.01;lo-=pad;hi+=pad;      // 上下多留一点，给标记用
     var dec=bars[bars.length-1].c<10?3:2;
-    var Ym=pane('main',lo,hi,4,dec,tab==='m5'?'5 分钟 K 线':'15 分钟 K 线',[['布林带 上/下轨',COL.accent],['中轨',COL.avg]]);
+    var Ym=pane('main',lo,hi,4,dec,{m5:'5 分钟 K 线',m15:'15 分钟 K 线',day:'日 K 线'}[tab],[['布林带 上/下轨',COL.accent],['中轨',COL.avg]]);
     // 日期分隔 + 时间刻度
     for(i=s;i<bars.length;i++){
-      var newDay=i>s&&bars[i].t.slice(0,10)!==bars[i-1].t.slice(0,10);
+      var cut=tab==='day'?7:10,newDay=i>s&&bars[i].t.slice(0,cut)!==bars[i-1].t.slice(0,cut);      // 日 K 按月分隔，分钟 K 按天分隔
       if(newDay){g.save();g.strokeStyle=COL.ink2;g.globalAlpha=.45;g.setLineDash([4,4]);g.beginPath();g.moveTo(Math.round(X(i)-step/2)+.5,panes.main[0]);g.lineTo(Math.round(X(i)-step/2)+.5,panes.kdj[0]+panes.kdj[1]);g.stroke();g.restore()}
-      if(newDay||i===s)text(g,bars[i].t.slice(5,10),X(i)-step/2+3,S.h-8,COL.ink2,'left');
+      if(newDay||(i===s&&tab!=='day'))text(g,tab==='day'?bars[i].t.slice(0,7):bars[i].t.slice(5,10),X(i)-step/2+3,S.h-8,COL.ink2,'left');
     }
-    text(g,bars[bars.length-1].t.slice(11),x1,S.h-8,COL.ink2,'right');
+    text(g,tab==='day'?bars[bars.length-1].t.slice(5):bars[bars.length-1].t.slice(11),x1,S.h-8,COL.ink2,'right');
     path(g,bars.length,X,function(k){return k<s||ind.boll.up[k]==null?null:Ym(ind.boll.up[k])},COL.accent,1.2);
     path(g,bars.length,X,function(k){return k<s||ind.boll.low[k]==null?null:Ym(ind.boll.low[k])},COL.accent,1.2);
     path(g,bars.length,X,function(k){return k<s||ind.boll.mid[k]==null?null:Ym(ind.boll.mid[k])},COL.avg,1.2);
@@ -392,7 +396,8 @@ canvas{display:block;width:100%;touch-action:pan-y}
         ((MK.minute||{})[i]?'<br>'+seg('这一分钟条件成立',(MK.minute[i]==='fwd'?'正T：偏离均价线 + 放量承接':'反T：偏离均价线 + 量价背离'),'mk'):'');
     }else{
       var k=layout.start+i,b=D[tab].bars[k],I=IND[tab],d=b.c<10?3:2;
-      h=seg('时间',b.t.slice(5))+seg('开',fx(b.o,d))+seg('高',fx(b.h,d))+seg('低',fx(b.l,d))+seg('收',fx(b.c,d),cls(b.c-b.o))+seg('量',Math.round(b.v)+' 手')+'<br>'+
+      var pc=tab==='day'&&k>0?D[tab].bars[k-1].c:0,chg=pc>0?(b.c-pc)/pc*100:0;
+      h=seg(tab==='day'?'日期':'时间',tab==='day'?b.t:b.t.slice(5))+(pc>0?seg('涨跌',sgn(chg)+'%',cls(chg)):'')+seg('开',fx(b.o,d))+seg('高',fx(b.h,d))+seg('低',fx(b.l,d))+seg('收',fx(b.c,d),cls(b.c-b.o))+seg('量',Math.round(b.v)+' 手')+'<br>'+
         seg('布林 上',fx(I.boll.up[k],d))+seg('中',fx(I.boll.mid[k],d))+seg('下',fx(I.boll.low[k],d))+
         seg('DIF',fx(I.macd.dif[k],3))+seg('DEA',fx(I.macd.dea[k],3))+seg('MACD柱',fx(I.macd.hist[k],3),cls(I.macd.hist[k]))+
         seg('K',fx(I.kdj.k[k],1))+seg('D',fx(I.kdj.d[k],1))+seg('J',fx(I.kdj.j[k],1));
@@ -418,6 +423,7 @@ canvas{display:block;width:100%;touch-action:pan-y}
   /* ---------------- 交互 ---------------- */
   function setTab(t){
     tab=t;hover=null;LSset('t0-chart-tab',t);
+    if(t==='day'&&code&&!D.day&&!(D.err&&D.err.day)){setTimeout(function(){load(false)},0)}
     document.querySelectorAll('.tabs button').forEach(function(b){b.setAttribute('aria-selected',b.getAttribute('data-tab')===t?'true':'false')});
     draw();
   }

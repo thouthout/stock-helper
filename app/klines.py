@@ -21,7 +21,7 @@ from .quotes import BREAKER_SECONDS, QuoteError, _http_get, _num, INDEX_NAMES, s
 
 log = logging.getLogger("t0journal.klines")
 
-PERIODS = {"m5": 5, "m15": 15}
+PERIODS = {"m5": 5, "m15": 15, "day": 0}      # day：日 K（前复权），只有腾讯一个来源
 MAX_BARS = 320
 CACHE_TTL = 5.0                              # K 线一根要 5/15 分钟才走完，分时一分钟一个点；5 秒缓存足够新，也不会给上游压力
 UA = {"User-Agent": "Mozilla/5.0"}
@@ -116,6 +116,32 @@ def fetch_tencent_kline(code: str, period: str) -> dict[str, Any]:
     return parse_tencent_kline(_http_get(url, UA, "utf-8"), code, period)
 
 
+def parse_tencent_day(text: str, code: str) -> dict[str, Any]:
+    """日 K：web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sz300364,day,,,320,qfq，每行 日期、开、收、高、低、成交量(手)。
+    股票的前复权数据在 qfqday 里；指数、ETF 没有复权，只有 day。停牌那天没有成交，上游本来就不给。"""
+    sym = symbol(code)
+    try:
+        node = json.loads(text)["data"][sym]
+        rows = node.get("qfqday") or node.get("day")
+    except (ValueError, KeyError, TypeError, AttributeError):
+        raise QuoteError("腾讯返回的日 K 线格式不对")
+    if not rows:
+        if not (node.get("qt") or {}).get(sym):
+            raise QuoteError("没有找到这只股票的 K 线，请检查代码", not_found=True)
+        raise QuoteError("腾讯没有返回日 K 线")
+    bars = []
+    for r in rows:
+        if not isinstance(r, list) or len(r) < 6 or len(str(r[0])) != 10:
+            raise QuoteError("腾讯返回的日 K 线格式不对")
+        bars.append(_bar(str(r[0]), _num(r[1]), _num(r[3]), _num(r[4]), _num(r[2]), _num(r[5])))      # 顺序是 开、收、高、低
+    return {"code": code, "period": "day", "bars": bars, "source": "tencent", "adjusted": bool(node.get("qfqday"))}
+
+
+def fetch_tencent_day(code: str, period: str = "day") -> dict[str, Any]:
+    url = f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={symbol(code)},day,,,{MAX_BARS},qfq"
+    return parse_tencent_day(_http_get(url, UA, "utf-8"), code)
+
+
 def fetch_sina_kline(code: str, period: str) -> dict[str, Any]:
     url = ("https://quotes.sina.cn/cn/api/json_v2.php/CN_MarketDataService.getKLineData"
            f"?symbol={symbol(code)}&scale={PERIODS[period]}&ma=no&datalen={MAX_BARS}")
@@ -172,7 +198,9 @@ def _get(key: str, code: str, period: str, sources: tuple[tuple[str, Callable[[s
 
 def get_kline(code: str, period: str) -> dict[str, Any]:
     if period not in PERIODS:
-        raise QuoteError("周期只支持 m5（5 分钟）和 m15（15 分钟）")
+        raise QuoteError("周期只支持 m5（5 分钟）、m15（15 分钟）和 day（日 K）")
+    if period == "day":
+        return _get(f"k:day:{code}", code, period, (("腾讯日K", fetch_tencent_day),))
     return _get(f"k:{period}:{code}", code, period, (("腾讯K线", fetch_tencent_kline), ("新浪K线", fetch_sina_kline)))
 
 

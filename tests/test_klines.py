@@ -177,3 +177,36 @@ def test_after_hours_fixed_price_points_are_left_out_of_the_minute_chart():
     rows = ["1459 23.20 900000 2024000000.00", "1500 23.21 910000 2047000000.00", "1505 23.21 910005 2047011605.00", "1507 23.21 910013 2047030173.00"]
     m = klines.parse_tencent_minute(tencent_minute(rows=rows), CODE)
     assert [p["t"] for p in m["points"]] == ["14:59", "15:00"]                # 15:00 收盘那一分钟保留，之后的盘后成交不要
+
+
+def tencent_day(key="qfqday", rows=None, sym="sz300364"):
+    rows = rows if rows is not None else [["2026-12-02", "23.480", "23.880", "24.340", "23.480", "662722.000"], ["2026-12-03", "23.47", "23.07", "23.98", "22.95", "589348", {"nd": "2026"}]]
+    return json.dumps({"code": 0, "data": {sym: {key: rows, "qt": {sym: ["51", "中文在线"]}}}})
+
+
+def test_daily_kline_reads_adjusted_bars_and_falls_back_to_plain_ones():
+    k = klines.parse_tencent_day(tencent_day(), CODE)
+    assert k["period"] == "day" and k["adjusted"] is True and k["bars"][-1] == {"t": "2026-12-03", "o": 23.47, "h": 23.98, "l": 22.95, "c": 23.07, "v": 589348.0}
+    idx = klines.parse_tencent_day(tencent_day(key="day", sym="sh000001"), "sh000001")          # 指数没有复权数据
+    assert idx["adjusted"] is False and len(idx["bars"]) == 2
+    with pytest.raises(quotes.QuoteError) as e:
+        klines.parse_tencent_day(json.dumps({"data": {"sz300364": {"qt": {}}}}), CODE)
+    assert e.value.not_found
+    for bad in ("", tencent_day(rows=[["20261203", "1", "1", "1", "1", "1"]]), tencent_day(rows=[["2026-12-03", "0", "1", "1", "1", "1"]])):
+        with pytest.raises(quotes.QuoteError):
+            klines.parse_tencent_day(bad, CODE)
+
+
+def test_daily_endpoint_uses_only_the_daily_feed(client, monkeypatch):
+    urls = []
+
+    def fake(url, headers, enc):
+        urls.append(url)
+        return tencent_day()
+
+    monkeypatch.setattr(klines, "_http_get", fake)
+    r = client.get("/api/kline", params={"code": CODE, "period": "day"})
+    assert r.status_code == 200 and r.json()["period"] == "day" and len(r.json()["bars"]) == 2
+    assert len(urls) == 1 and "fqkline/get?param=sz300364,day,,," in urls[0] and urls[0].endswith(",qfq")
+    assert client.get("/api/kline", params={"code": CODE, "period": "week"}).status_code == 422
+    assert 'data-tab="day"' in client.get("/chart.html").text
