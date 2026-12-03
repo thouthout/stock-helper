@@ -97,6 +97,31 @@ def parse(text: str, code: str) -> dict[str, Any]:
     return out
 
 
+def _turnover_inputs(code: str) -> tuple[float, dict[str, float], float | None, str | None]:
+    """算每天换手率要用的数：流通股本（股）、每天的成交量（手）、今天到现在的换手率（上游算好的）、行情是哪天的。"""
+    from . import klines, quotes                       # 放在函数里：只有这一处用得到
+    q = quotes.get_quote(code)
+    price, mcap = float(q.get("price") or 0), float(q.get("free_mcap_yi") or 0)
+    shares = mcap * 1e8 / price if price > 0 and mcap > 0 else 0.0
+    vols = {b["t"]: b["v"] for b in klines.get_kline(code, "day")["bars"]}
+    return shares, vols, q.get("turnover"), q.get("quote_date")
+
+
+def add_turnover(result: dict[str, Any], code: str) -> None:
+    """给按天的主力净额配上当天的换手率（%）= 成交量 ÷ 流通股本。流通股本用的是今天的，中间有过解禁、送转的，早几天的会有点偏差。
+    取不到就不加，不影响资金流向本身。"""
+    try:
+        shares, vols, today_rate, qdate = _turnover_inputs(code)
+    except Exception:
+        return
+    for d in result.get("days") or []:
+        v = vols.get(d["date"])
+        if d["date"] == qdate and today_rate:
+            d["turnover"] = round(float(today_rate), 2)
+        elif v and shares > 0:
+            d["turnover"] = round(min(v * 100 / shares * 100, 100.0), 2)
+
+
 def get_flow(code: str) -> dict[str, Any]:
     pre = market_prefix(code)
     if pre is None:
@@ -114,6 +139,7 @@ def get_flow(code: str) -> dict[str, Any]:
         raise QuoteError(BUSY)
     try:
         result = parse(_http_get(URL.format(sym=pre + code), HEADERS, "utf-8"), code)
+        add_turnover(result, code)
     except QuoteError as e:
         if e.not_found:
             raise

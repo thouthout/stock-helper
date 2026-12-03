@@ -29,9 +29,13 @@ def body(rows=ROWS, code="300364", sym=None, today=None):
 
 
 @pytest.fixture(autouse=True)
-def flow_env():
+def flow_env(monkeypatch):
     from app import main
 
+    def no_turnover(code):
+        raise ConnectionError()
+
+    monkeypatch.setattr(fundflow, "_turnover_inputs", no_turnover)       # 默认取不到换手率：不能影响资金流向本身，也不让测试去连网
     fundflow._cache.clear(); fundflow._rest_until.clear(); main._quote_hits.clear()
     yield
     fundflow._cache.clear(); fundflow._rest_until.clear()
@@ -144,3 +148,13 @@ def test_assistant_tool_says_outflow_names_the_source_and_samples_the_day(monkey
     assert [p["time"] for p in t["main_net_during_the_day_wan"]] == ["09:31", "13:01", "15:00"]
     assert "不等于机构" in t["note"] and "腾讯财经的口径" in t["note"] and "data_date" in t["note"]
     assert (t["main_in_wan"], t["main_out_wan"]) == (56164.3, 67065.7) and t["main_net_by_day_wan"][-2:] == [{"date": "2026-12-01", "main_net": -32465.0}, {"date": "2026-12-02", "main_net": -10901.4}]
+
+
+def test_daily_turnover_is_added_from_volume_and_todays_comes_from_the_quote(monkeypatch):
+    monkeypatch.setattr(fundflow, "_http_get", lambda url, headers, enc: body())
+    monkeypatch.setattr(fundflow, "_turnover_inputs", lambda code: (10_000_000.0, {"2026-11-30": 5000.0, "2026-12-01": 12000.0, "2026-12-02": 1.0}, 10.02, "2026-12-02"))
+    d = {x["date"]: x.get("turnover") for x in fundflow.get_flow("300364")["days"]}
+    assert d == {"2026-11-30": 5.0, "2026-12-01": 12.0, "2026-12-02": 10.02}        # 成交量(手)×100 ÷ 流通股本；今天用行情里现成的
+    fundflow._cache.clear()
+    monkeypatch.setattr(fundflow, "_turnover_inputs", lambda code: (0.0, {}, None, None))
+    assert all("turnover" not in x for x in fundflow.get_flow("300364")["days"])
