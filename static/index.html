@@ -172,6 +172,8 @@ details[open] summary{margin-bottom:12px}
 .qs{display:flex;flex-direction:column;gap:2px}
 .qs .k{font-size:12px;color:var(--ink2)}
 .qs b{font-size:18px;font-weight:650;line-height:1.7}
+.cyq{position:relative}.cyq svg{display:block;width:100%;max-width:720px;height:auto;margin-top:10px}
+.cyq .tip{position:absolute;pointer-events:none;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:6px 10px;font-size:12px;color:var(--ink2);white-space:nowrap;z-index:2;font-variant-numeric:tabular-nums}.cyq .tip[hidden]{display:none}.cyq .tip b{color:var(--ink)}
 .shbox{margin-top:12px;padding-top:12px;border-top:1px solid var(--line);font-size:13px}
 .shbox summary{cursor:pointer;color:var(--ink2);font-variant-numeric:tabular-nums}.shbox summary b{color:var(--ink);font-weight:650}
 .shbox h4{margin:16px 0 6px;font-size:13px;color:var(--ink)}.shbox h4 small{font-weight:400;color:var(--ink2);margin-left:8px}
@@ -264,6 +266,7 @@ label.autochk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color
     <div class="hint hero-info" id="quoteInfo" role="status"></div>
     <div class="hint" id="flowInfo" style="margin-top:4px"></div>
     <div class="flowchart" id="flowChart" hidden></div>
+    <details class="shbox" id="cyqBox" hidden><summary id="cyqSum"></summary><div id="cyqBody" class="cyq"></div></details>
     <details class="shbox" id="shBox" hidden><summary id="shSum"></summary><div id="shBody"></div></details>
   </section>
   <div id="riskStrip" class="riskstrip" role="alert" hidden></div>
@@ -928,6 +931,57 @@ label.autochk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color
       if(j){shS[code]=j;if(S.code===code)renderHolders()}else if(shCode===code)shCode='';
     }).catch(function(){if(shCode===code)shCode=''});
   }
+  /* 筹码分布（估算）：每个价位上的筹码占比，横着画。现价以下是成本比现价低的（红），以上是比现价高的（绿）。
+     分布 5 分钟取一次；「成本在现价以下的占多少」随现价在页面上现算，所以盘中会跟着动 */
+  var cyqS={},cyqAt={},cyqCode='';
+  function cyqProfit(d,price){var half=d.step/2,g=0;d.prices.forEach(function(c,i){var p=d.pct[i];if(price>=c+half)g+=p;else if(price>c-half)g+=p*(price-(c-half))/d.step});return Math.min(Math.max(g,0),100)}
+  function renderChips(){
+    var box=$('cyqBox'),d=cyqS[S.code];
+    if(!d){box.hidden=true;return}
+    var q=lastQuote,price=q&&q.code===S.code&&q.price>0?q.price:d.price,pr=cyqProfit(d,price),dec=price<10?3:2;
+    $('cyqSum').innerHTML='筹码分布（估算）　成本在现价以下的 <b>'+pr.toFixed(1)+'%</b>　·　平均成本 <b>'+d.avg_cost.toFixed(dec)+'</b>　·　90% 的筹码在 <b>'+d.band90.low.toFixed(dec)+' ~ '+d.band90.high.toFixed(dec)+'</b>　<span style="opacity:.7">点开看图</span>';
+    box.hidden=false;
+    if(!box.open){return}
+    var mx=Math.max.apply(null,d.pct),a0=0,a1=d.pct.length-1;
+    while(a0<a1&&d.pct[a0]<mx*0.004&&d.prices[a0]+d.step<price)a0++;while(a1>a0&&d.pct[a1]<mx*0.004&&d.prices[a1]-d.step>price)a1--;   /* 两头几乎没有筹码的价位不画，但现价一定留在图里 */
+    a0=Math.max(a0-2,0);a1=Math.min(a1+2,d.pct.length-1);
+    var full=d;d={prices:full.prices.slice(a0,a1+1),pct:full.pct.slice(a0,a1+1),step:full.step,avg_cost:full.avg_cost,band90:full.band90,band70:full.band70,from:full.from,to:full.to,days:full.days,covered_pct:full.covered_pct};
+    var n=d.prices.length,W=720,rowH=Math.max(3,Math.min(6,Math.round(330/n))),TP=10,B=10,L=58,R=150,H=TP+B+n*rowH,bw=W-L-R;
+    var Y=function(p){return TP+(d.prices[n-1]+d.step/2-p)/d.step*rowH},h='';
+    for(var i=0;i<n;i++){var w=d.pct[i]/mx*bw;if(w<0.3)continue;
+      h+='<rect x="'+L+'" y="'+(Y(d.prices[i])-rowH/2+0.4).toFixed(1)+'" width="'+w.toFixed(1)+'" height="'+(rowH-0.8)+'" fill="var(--'+(d.prices[i]<=price?'up':'down')+')" opacity=".75"/>'}
+    var lo=d.prices[0]-d.step/2,hi=d.prices[n-1]+d.step/2;
+    [hi,(hi+lo)/2,lo].forEach(function(p){h+='<text x="'+(L-6)+'" y="'+(Y(p)+4).toFixed(1)+'" font-size="11" text-anchor="end" fill="var(--ink2)">'+p.toFixed(dec)+'</text>'});
+    var mark=function(p,label,col,dash,dy){var y=Math.min(Math.max(Y(p),TP),H-B);h+='<line x1="'+L+'" x2="'+(W-R+6)+'" y1="'+y.toFixed(1)+'" y2="'+y.toFixed(1)+'" stroke="'+col+'" stroke-width="1.2"'+(dash?' stroke-dasharray="4 3"':'')+'/><text x="'+(W-R+10)+'" y="'+(y+4+(dy||0)).toFixed(1)+'" font-size="11" fill="'+col+'">'+label+'</text>'};
+    var near=Math.abs(Y(price)-Y(d.avg_cost))<13,up=Y(price)<Y(d.avg_cost);
+    mark(d.avg_cost,'平均成本 '+d.avg_cost.toFixed(dec),'var(--ink2)',true,near?(up?7:-7):0);mark(price,'现价 '+price.toFixed(dec),'var(--ink)',false,near?(up?-7:7):0);
+    h+='<g class="hov" visibility="hidden"><rect x="'+L+'" width="'+bw+'" height="'+rowH+'" fill="var(--ink)" opacity=".18"/></g>';
+    $('cyqBody').innerHTML='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="筹码分布">'+h+'</svg><div class="tip" hidden></div>'+
+      '<p>红色是成本比现价低的筹码（'+pr.toFixed(1)+'%），绿色是比现价高的（'+(100-pr).toFixed(1)+'%）。90% 的筹码在 '+d.band90.low.toFixed(dec)+' ~ '+d.band90.high.toFixed(dec)+'（集中度 '+d.band90.concentration.toFixed(1)+'%），70% 的在 '+d.band70.low.toFixed(dec)+' ~ '+d.band70.high.toFixed(dec)+'（集中度 '+d.band70.concentration.toFixed(1)+'%）；集中度越小越集中。</p>'+
+      '<p><b>这是估算，不是交易所数据。</b>用 '+d.from+' 到 '+d.to+' 的 '+d.days+' 根前复权日 K 线推出来：每天按换手率把原来的筹码等比例换掉一部分，换成当天价格区间里的新成本。这段时间换过手的筹码约占流通股的 '+d.covered_pct.toFixed(0)+'%，更早买入、一直没卖的成本不知道，图里没有。长期不动的大股东其实不换手，所以真实情况会比图上更集中。各家软件算法不同，数字会有出入。它只说明成本大致在哪，不是支撑位、压力位，也不是买卖信号。</p>';
+    var svg=$('cyqBody').querySelector('svg'),g=svg.querySelector('.hov'),gr=g.querySelector('rect'),tip=$('cyqBody').querySelector('.tip');
+    function move(e){
+      var r=svg.getBoundingClientRect(),vy=((e.touches?e.touches[0].clientY:e.clientY)-r.top)/r.height*H,i=Math.min(Math.max(n-1-Math.floor((vy-TP)/rowH),0),n-1);
+      gr.setAttribute('y',(Y(d.prices[i])-rowH/2).toFixed(1));g.setAttribute('visibility','visible');
+      var below=0;for(var k=0;k<=i+a0;k++)below+=full.pct[k];
+      tip.innerHTML='<b>'+(d.prices[i]-d.step/2).toFixed(dec)+' ~ '+(d.prices[i]+d.step/2).toFixed(dec)+'</b>　这一档 <b>'+d.pct[i].toFixed(2)+'%</b>　这个价位及以下共 <b>'+below.toFixed(1)+'%</b>';
+      tip.hidden=false;tip.style.left=(L/W*r.width+8)+'px';tip.style.top=Math.max(svg.offsetTop+(Y(d.prices[i])/H*r.height)-34,0)+'px';
+    }
+    svg.addEventListener('mousemove',move);svg.addEventListener('mouseleave',function(){g.setAttribute('visibility','hidden');tip.hidden=true});
+    svg.addEventListener('touchstart',move,{passive:true});svg.addEventListener('touchmove',move,{passive:true});
+  }
+  $('cyqBox').addEventListener('toggle',renderChips);
+  function maybeChips(){
+    var code=S.code,now=Date.now();
+    if(!API||!/^\d{6}$/.test(code)){$('cyqBox').hidden=true;return}
+    if(cyqCode!==code){cyqCode=code;renderChips()}
+    else if(cyqS[code]&&!$('cyqBox').open)renderChips();              /* 收起时只有一行字，跟着现价更新 */
+    if(now-(cyqAt[code]||0)<300000)return;
+    cyqAt[code]=now;
+    fetch(API+'chips?code='+encodeURIComponent(code),{credentials:'same-origin'}).then(function(r){return r.ok?r.json():null}).then(function(j){
+      if(j&&j.pct){cyqS[code]=j;if(S.code===code)renderChips()}
+    }).catch(function(){});
+  }
   var dayS=null,dayAt=0,dayCode='';
   function maybeDayState(q){
     if(!API||!window.T0Ind||!q||!q.is_today){if(dayS){dayS=null;renderQuote();render()}return}
@@ -1001,7 +1055,7 @@ label.autochk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color
       if(q.is_today)S.closeP=q.closed?q.price:0;              // 已收盘（行情时间 ≥ 15:00）：最新价就是今日收盘价；盘中没有收盘价
       if((S.openP!==oldOpen||S.closeP!==oldClose)&&hasContent())save();   // 当天已有记录：把行情里的开盘价/收盘价同步进去
       else lsSave();
-      renderQuote();render();maybeDayState(q);maybeMarket();maybeFlow(q);maybeHolders();
+      renderQuote();render();maybeDayState(q);maybeMarket();maybeFlow(q);maybeChips();maybeHolders();
       var t=q.quote_time?q.quote_time.replace('T',' ').slice(0,19):'',src=q.source==='sina'?'新浪财经':'腾讯财经';
       var base='今开 '+(q.open>0?pf(q.open):'—')+'　昨收 '+pf(q.prev_close)+'　最高 '+pf(q.high)+'　最低 '+pf(q.low)+'（'+t+'，'+src+'）';
       if(q.closed)setQuote(base+'。已收盘：当前价就是今日收盘价（已自动记入当天记录）。价格都来自行情，不能手动改。');

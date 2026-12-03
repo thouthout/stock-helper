@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Any
 
-from . import calc, db, fundflow, indicators, klines, lhb, market, positioning, quotes, riskcheck, shareholders, skills
+from . import calc, chips, db, fundflow, indicators, klines, lhb, market, positioning, quotes, riskcheck, shareholders, skills
 from . import search as stock_search
 from .agent import Tool
 
@@ -202,6 +202,19 @@ def _shareholders(args: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _chips(args: dict[str, Any]) -> dict[str, Any]:
+    r = chips.get(_code(args))
+    top = sorted(zip(r["pct"], r["prices"]), reverse=True)[:5]
+    return {"code": r["code"], "name": r["name"], "price": r["price"], "estimated_from": f'{r["from"]} ~ {r["to"]}（{r["days"]} 个交易日）',
+            "pct_of_chips_with_cost_below_price": r["profit_pct"], "avg_cost": r["avg_cost"],
+            "price_range_holding_90pct": r["band90"], "price_range_holding_70pct": r["band70"],
+            "densest_price_levels": [{"price": p, "pct_of_chips": round(x, 2)} for x, p in sorted(top, key=lambda t: t[1])],
+            "pct_of_float_covered": r["covered_pct"],
+            "note": "这是按日 K 线和换手率估算的，不是交易所数据，各家软件算出来的数会有出入。假设每个价位的筹码按同样比例换手，长期不动的大股东其实不换手，所以会比真实情况更分散；"
+                    "只包含这段时间里换过手的筹码（pct_of_float_covered），更早买入没卖的成本不知道。concentration 越小越集中。"
+                    "引用时要说明是估算。它只描述成本大致在哪，不是支撑位、压力位，也不是买卖信号，不能据此推断之后的涨跌。"}
+
+
 def _position_size(args: dict[str, Any]) -> dict[str, Any]:
     return positioning.size(args.get("equity"), args.get("risk_pct"), args.get("entry"), args.get("stop"), args.get("stop_pct"), args.get("kelly_pct"), args.get("add_prices"))
 
@@ -255,6 +268,9 @@ def _base(user: str) -> dict[str, Tool]:
         "get_shareholders": Tool("查股东情况", "一只股票的股东户数（和往期的变化、户均持股）、机构持股占流通股的比例（按基金、社保、保险等类型）、十大流通股东。"
                                  "用户问股东人数、筹码集中度、机构持仓、机构占比、散户占比、十大股东时用。",
                                  {"type": "object", "properties": {"code": CODE_ARG}, "required": ["code"], "additionalProperties": False}, _shareholders),
+        "get_chip_distribution": Tool("估算筹码分布", "按日 K 线估算一只股票的筹码分布：成本在现价以下的筹码占多少、平均成本、90% 和 70% 筹码所在的价格区间、筹码最密的几个价位。"
+                                      "用户问筹码分布、获利盘、套牢盘、平均成本、筹码集中度时用。",
+                                      {"type": "object", "properties": {"code": CODE_ARG}, "required": ["code"], "additionalProperties": False}, _chips),
         "calc_breadth": Tool("算市场广度", "把涨、平、跌三个家数（从 get_market 取）换算成市场广度（上涨家数占比）和所在档位。",
                              {"type": "object", "properties": {"up_count": {"type": "integer"}, "flat_count": {"type": "integer"}, "down_count": {"type": "integer"}},
                               "required": ["up_count", "down_count"], "additionalProperties": False}, _breadth),
