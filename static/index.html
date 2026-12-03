@@ -933,7 +933,7 @@ label.autochk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color
   }
   /* 筹码分布（估算）：每个价位上的筹码占比，横着画。现价以下是成本比现价低的（红），以上是比现价高的（绿）。
      分布 5 分钟取一次；「成本在现价以下的占多少」随现价在页面上现算，所以盘中会跟着动 */
-  var cyqS={},cyqAt={},cyqCode='';
+  var cyqS={},cyqAt={},cyqCode='',CYQ_MIN=0.1;       /* 占比不到 0.1% 的价位不画：画出来只有一个像素，反而让人以为那里有筹码 */
   function cyqProfit(d,price){var half=d.step/2,g=0;d.prices.forEach(function(c,i){var p=d.pct[i];if(price>=c+half)g+=p;else if(price>c-half)g+=p*(price-(c-half))/d.step});return Math.min(Math.max(g,0),100)}
   function renderChips(){
     var box=$('cyqBox'),d=cyqS[S.code];
@@ -943,12 +943,11 @@ label.autochk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color
     box.hidden=false;
     if(!box.open){return}
     var mx=Math.max.apply(null,d.pct),a0=0,a1=d.pct.length-1;
-    while(a0<a1&&d.pct[a0]<mx*0.004&&d.prices[a0]+d.step<price)a0++;while(a1>a0&&d.pct[a1]<mx*0.004&&d.prices[a1]-d.step>price)a1--;   /* 两头几乎没有筹码的价位不画，但现价一定留在图里 */
-    a0=Math.max(a0-2,0);a1=Math.min(a1+2,d.pct.length-1);
+    while(a0<a1&&d.pct[a0]<CYQ_MIN&&d.prices[a0]+d.step/2<price)a0++;while(a1>a0&&d.pct[a1]<CYQ_MIN&&d.prices[a1]-d.step/2>price)a1--;   /* 纵轴从有筹码的最低价位画到最高价位，两头不留空；现价一定留在图里 */
     var full=d;d={prices:full.prices.slice(a0,a1+1),pct:full.pct.slice(a0,a1+1),step:full.step,avg_cost:full.avg_cost,band90:full.band90,band70:full.band70,from:full.from,to:full.to,days:full.days,covered_pct:full.covered_pct};
     var n=d.prices.length,W=720,rowH=Math.max(3,Math.min(6,Math.round(330/n))),TP=10,B=10,L=58,R=150,H=TP+B+n*rowH,bw=W-L-R;
     var Y=function(p){return TP+(d.prices[n-1]+d.step/2-p)/d.step*rowH},h='';
-    for(var i=0;i<n;i++){var w=d.pct[i]/mx*bw;if(w<0.3)continue;
+    for(var i=0;i<n;i++){if(d.pct[i]<CYQ_MIN)continue;var w=Math.max(d.pct[i]/mx*bw,1);
       h+='<rect x="'+L+'" y="'+(Y(d.prices[i])-rowH/2+0.4).toFixed(1)+'" width="'+w.toFixed(1)+'" height="'+(rowH-0.8)+'" fill="var(--'+(d.prices[i]<=price?'up':'down')+')" opacity=".75"/>'}
     var lo=d.prices[0]-d.step/2,hi=d.prices[n-1]+d.step/2;
     [hi,(hi+lo)/2,lo].forEach(function(p){h+='<text x="'+(L-6)+'" y="'+(Y(p)+4).toFixed(1)+'" font-size="11" text-anchor="end" fill="var(--ink2)">'+p.toFixed(dec)+'</text>'});
@@ -957,7 +956,7 @@ label.autochk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color
     mark(d.avg_cost,'平均成本 '+d.avg_cost.toFixed(dec),'var(--ink2)',true,near?(up?7:-7):0);mark(price,'现价 '+price.toFixed(dec),'var(--ink)',false,near?(up?-7:7):0);
     h+='<g class="hov" visibility="hidden"><rect x="'+L+'" width="'+bw+'" height="'+rowH+'" fill="var(--ink)" opacity=".18"/></g>';
     $('cyqBody').innerHTML='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="筹码分布">'+h+'</svg><div class="tip" hidden></div>'+
-      '<p>红色是成本比现价低的筹码（'+pr.toFixed(1)+'%），绿色是比现价高的（'+(100-pr).toFixed(1)+'%）。90% 的筹码在 '+d.band90.low.toFixed(dec)+' ~ '+d.band90.high.toFixed(dec)+'（集中度 '+d.band90.concentration.toFixed(1)+'%），70% 的在 '+d.band70.low.toFixed(dec)+' ~ '+d.band70.high.toFixed(dec)+'（集中度 '+d.band70.concentration.toFixed(1)+'%）；集中度越小越集中。</p>'+
+      '<p>红色是成本比现价低的筹码（'+pr.toFixed(1)+'%），绿色是比现价高的（'+(100-pr).toFixed(1)+'%）。90% 的筹码在 '+d.band90.low.toFixed(dec)+' ~ '+d.band90.high.toFixed(dec)+'（集中度 '+d.band90.concentration.toFixed(1)+'%），70% 的在 '+d.band70.low.toFixed(dec)+' ~ '+d.band70.high.toFixed(dec)+'（集中度 '+d.band70.concentration.toFixed(1)+'%）；集中度越小越集中。占比不到 0.1% 的价位没有画。</p>'+
       '<p><b>这是估算，不是交易所数据。</b>用 '+d.from+' 到 '+d.to+' 的 '+d.days+' 根前复权日 K 线推出来：每天按换手率把原来的筹码等比例换掉一部分，换成当天价格区间里的新成本。这段时间换过手的筹码约占流通股的 '+d.covered_pct.toFixed(0)+'%，更早买入、一直没卖的成本不知道，图里没有。长期不动的大股东其实不换手，所以真实情况会比图上更集中。各家软件算法不同，数字会有出入。它只说明成本大致在哪，不是支撑位、压力位，也不是买卖信号。</p>';
     var svg=$('cyqBody').querySelector('svg'),g=svg.querySelector('.hov'),gr=g.querySelector('rect'),tip=$('cyqBody').querySelector('.tip');
     function move(e){
