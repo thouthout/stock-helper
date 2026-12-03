@@ -98,8 +98,8 @@ IDX_TEXT = ('v_sh000001="1~上证指数~000001~3486.76~3476.88~3482.38~1~' + "~"
 
 def test_indexes_are_parsed_and_bad_rows_are_skipped():
     assert market.parse_indexes(IDX_TEXT) == [
-        {"name": "上证指数", "code": "000001", "price": 3486.76, "chg": 9.88, "pct": 0.28},
-        {"name": "创业板指", "code": "399006", "price": 2272.72, "chg": 82.90, "pct": 3.79}]
+        {"name": "上证指数", "code": "000001", "sym": "sh000001", "price": 3486.76, "chg": 9.88, "pct": 0.28},
+        {"name": "创业板指", "code": "399006", "sym": "sz399006", "price": 2272.72, "chg": 82.90, "pct": 3.79}]
     assert market.parse_indexes("") == []
 
 

@@ -51,6 +51,7 @@ h1{font-size:26px;margin:0 0 4px;font-weight:650}
 .mkt .mrow>span{display:inline-flex;align-items:baseline;gap:6px;padding:0 16px;border-left:1px solid var(--line);white-space:nowrap}
 .mkt .mrow>span:first-child{padding-left:0;border-left:0}
 .mkt b{color:var(--ink);font-size:17px;font-weight:700;letter-spacing:-.01em}.mkt b.up{color:var(--up)}.mkt b.down{color:var(--down)}
+.mkt .idx a{display:contents;color:inherit;text-decoration:none;cursor:pointer}.mkt .idx:has(a):hover{text-decoration:underline;text-underline-offset:3px}
 .mkt .idx b{font-size:15px}.mkt .idx i{font-style:normal;font-weight:600}.mkt .idx i.up{color:var(--up)}.mkt .idx i.down{color:var(--down)}
 .mkt .tag{align-self:center;background:var(--ink);color:var(--surface);font-weight:600;font-size:12px;border-radius:6px;padding:2px 8px}
 .mkt .pill{align-self:center;font-size:12px;font-weight:700;border-radius:999px;padding:1px 10px;color:#fff}
@@ -900,7 +901,8 @@ label.autochk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color
     if(m.limits)h.push('<span title="东方财富的口径，可能和别的软件差几家">涨停 <b class="up">'+fmt(m.limits.up)+'</b>跌停 <b class="down">'+fmt(m.limits.down)+'</b></span>');
     h.push('<span class="src">'+(today?'':m.date+' ')+m.time+(m.closed?' 已收盘':'')+' · 腾讯财经（涨停跌停：东方财富），成交额和涨跌家数不含北交所</span>');
     /* 上面一行：几个指数的点位和涨跌幅 */
-    var ix=(m.indexes||[]).map(function(x){var k=c(x.pct);return '<span class="idx">'+esc(x.name)+' <b class="'+k+'">'+x.price.toFixed(2)+'</b><i class="'+k+'">'+(x.pct>0?'+':x.pct<0?'−':'')+Math.abs(x.pct).toFixed(2)+'%</i></span>'}).join('');
+    var ix=(m.indexes||[]).map(function(x){var k=c(x.pct);var inner=esc(x.name)+' <b class="'+k+'">'+x.price.toFixed(2)+'</b><i class="'+k+'">'+(x.pct>0?'+':x.pct<0?'−':'')+Math.abs(x.pct).toFixed(2)+'%</i>';
+      return '<span class="idx">'+(x.sym?'<a href="chart.html?code='+encodeURIComponent(x.sym)+'" title="看'+esc(x.name)+'的分时和 K 线">'+inner+'</a>':inner)+'</span>'}).join('');
     var i0=(m.indexes||[])[0],sum='<span class="tag">大盘</span><span class="sx">'+
       (i0?esc(i0.name.replace('指数',''))+' <b class="'+c(i0.pct)+'">'+(i0.pct>0?'+':i0.pct<0?'−':'')+Math.abs(i0.pct).toFixed(2)+'%</b> ':'')+'成交 <b>'+yi(m.amount)+'</b></span>'+
       (m.diff!=null?'<span class="pill '+(c(m.diff)||'flat')+'">'+w+'</span>':'')+'<span class="arr" aria-hidden="true">▾</span>';

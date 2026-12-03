@@ -35,6 +35,19 @@ class QuoteError(Exception):
         self.not_found = not_found
 
 
+# 可以看 K 线的指数。指数的代码会和股票撞（000001 既是上证指数也是平安银行），所以指数一律带着交易所前缀写
+INDEX_NAMES = {"sh000001": "上证指数", "sz399001": "深证成指", "sz399006": "创业板指", "sh000688": "科创50", "bj899050": "北证50",
+               "sh000300": "沪深300", "sh000016": "上证50", "sh000905": "中证500", "sh000852": "中证1000"}
+
+
+def symbol(code: str) -> str | None:
+    """行情源认的写法：股票 6 位代码前面加交易所前缀；名单里的指数本来就带前缀，原样用。别的都返回 None。"""
+    if code in INDEX_NAMES:
+        return code
+    pre = market_prefix(code)
+    return pre + code if pre else None
+
+
 def market_prefix(code: str) -> str | None:
     """6 位代码 → 交易所前缀 sh / sz / bj；不是 6 位数字返回 None。"""
     if not CODE_RE.match(code):
@@ -129,12 +142,12 @@ def parse_sina(text: str, code: str, now: datetime) -> dict[str, Any]:
 
 
 def fetch_tencent(code: str, now: datetime) -> dict[str, Any]:
-    text = _http_get(f"https://qt.gtimg.cn/q={market_prefix(code)}{code}", {"User-Agent": "Mozilla/5.0"}, "gbk")
+    text = _http_get(f"https://qt.gtimg.cn/q={symbol(code)}", {"User-Agent": "Mozilla/5.0"}, "gbk")
     return parse_tencent(text, code, now)
 
 
 def fetch_sina(code: str, now: datetime) -> dict[str, Any]:
-    text = _http_get(f"https://hq.sinajs.cn/list={market_prefix(code)}{code}",
+    text = _http_get(f"https://hq.sinajs.cn/list={symbol(code)}",
                      {"Referer": "https://finance.sina.com.cn", "User-Agent": "Mozilla/5.0"}, "gbk")
     return parse_sina(text, code, now)
 
@@ -165,7 +178,7 @@ def _trip(name: str) -> None:
 
 def get_quote(code: str, now: datetime | None = None) -> dict[str, Any]:
     """取一只股票的最新行情。腾讯失败（网络/格式）才切到新浪；上游明确说"没有这只股票"就直接报错，不再试备用源。"""
-    if market_prefix(code) is None:
+    if symbol(code) is None:
         raise QuoteError("只支持 6 位数字的 A 股 / ETF 代码", not_found=False)
     mono = time.monotonic()
     with _lock:

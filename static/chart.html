@@ -99,11 +99,11 @@ canvas{display:block;width:100%;touch-action:pan-y}
     <label>股票<select id="sym" aria-label="选择股票"></select></label>
     <div class="q"><span>最新价</span><b id="qp">—</b></div>
     <div class="q"><span>今日涨跌</span><b class="sm" id="qc">—</b></div>
-    <div class="q"><span>比分时均价线</span><b class="sm" id="qd">—</b></div>
+    <div class="q"><span id="qdk">比分时均价线</span><b class="sm" id="qd">—</b></div>
     <div class="right"><button class="btn" id="refresh" type="button">刷新</button><span class="hint" id="auto"></span></div>
   </div>
 
-  <div class="card">
+  <div class="card" id="rulesCard">
     <h2>规则对照<small id="asof"></small></h2>
     <div id="verdict"></div>
     <div class="cols">
@@ -311,7 +311,7 @@ canvas{display:block;width:100%;touch-action:pan-y}
     });
     hline(g,x0,x1,vt+vh);
     var mm=MK.minute||{};Object.keys(mm).forEach(function(k){var up=mm[k]==='fwd',yy=Y(P[k].p)+(up?12:-12);mark(g,xs[k],Math.max(top+6,Math.min(top+ph-6,yy)),up,false)});
-    text(g,'— 价格',x0+8,top+8,COL.ink);text(g,'— 均价线',x0+62,top+8,COL.avg);
+    text(g,'— 价格',x0+8,top+8,COL.ink);text(g,isIdx()?'— 今天的平均点位':'— 均价线',x0+62,top+8,COL.avg);
     layout={kind:'minute',xs:xs,x0:x0,x1:x1,top:top,bottom:vt+vh,n:P.length};
     cross();
   }
@@ -423,16 +423,24 @@ canvas{display:block;width:100%;touch-action:pan-y}
   }
   document.querySelectorAll('.tabs button').forEach(function(b){b.addEventListener('click',function(){setTab(b.getAttribute('data-tab'))})});
   $('refresh').addEventListener('click',function(){load(false)});
-  $('sym').addEventListener('change',function(){code=this.value;LSset(KEYBASE+':sel',code);D={};IND={};MK={};hover=null;draw();load(false)});
+  /* 九个大盘指数也能看（从「做T助手」顶上的指数点过来）。指数不能做T，所以选了指数就不显示「规则对照」；也不记成"上次选的股票" */
+  var IDX=[['sh000001','上证指数'],['sz399001','深证成指'],['sz399006','创业板指'],['sh000688','科创50'],['bj899050','北证50'],['sh000300','沪深300'],['sh000016','上证50'],['sh000905','中证500'],['sh000852','中证1000']];
+  function isIdx(){return IDX.some(function(x){return x[0]===code})}
+  function modeUI(){
+    var ix=isIdx();$('rulesCard').hidden=ix;$('qdk').textContent=ix?'比今天平均点位':'比分时均价线';
+    try{history.replaceState(null,'',ix?'?code='+code:location.pathname)}catch(e){}
+  }
+  $('sym').addEventListener('change',function(){code=this.value;if(!isIdx())LSset(KEYBASE+':sel',code);modeUI();D={};IND={};MK={};hover=null;draw();load(false)});
 
   function init(){
     Promise.all([api('me').catch(function(){return null}),api('stocks')]).then(function(r){
       if(r[0]&&r[0].user)KEYBASE='t0-helper-v4:'+r[0].user;                 // 和「做T助手」共用"上次选的股票"
       stocks=(r[1].stocks||[]).filter(function(s){return /^\d{6}$/.test(s.code)});
       var want=new URLSearchParams(location.search).get('code')||LSget(KEYBASE+':sel')||'';
-      code=stocks.some(function(s){return s.code===want})?want:(stocks[0]?stocks[0].code:'');
-      $('sym').innerHTML=stocks.length?stocks.map(function(s){return '<option value="'+esc(s.code)+'"'+(s.code===code?' selected':'')+'>'+esc(s.name)+'（'+esc(s.code)+'）</option>'}).join('')
-        :'<option value="">还没有 6 位代码的股票</option>';
+      code=stocks.some(function(s){return s.code===want})||IDX.some(function(x){return x[0]===want})?want:(stocks[0]?stocks[0].code:IDX[0][0]);
+      $('sym').innerHTML=(stocks.length?'<optgroup label="我的股票">'+stocks.map(function(s){return '<option value="'+esc(s.code)+'"'+(s.code===code?' selected':'')+'>'+esc(s.name)+'（'+esc(s.code)+'）</option>'}).join('')+'</optgroup>':'')+
+        '<optgroup label="大盘指数">'+IDX.map(function(x){return '<option value="'+x[0]+'"'+(x[0]===code?' selected':'')+'>'+x[1]+'</option>'}).join('')+'</optgroup>';
+      modeUI();
       setTab(tab);
       if(code)load(false);else $('auto').textContent='';
     }).catch(function(e){$('auto').textContent=e.message;$('auto').className='hint bad'});

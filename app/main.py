@@ -793,7 +793,7 @@ def get_quote(code: CodeQ, user: str = Depends(current_user)):
     if wait:
         raise HTTPException(429, f"取行情太频繁了（每分钟最多 {QUOTE_LIMIT} 次），{wait} 秒后再试", headers={"Retry-After": str(wait)})
     c = _code(code)
-    if quotes.market_prefix(c) is None:
+    if quotes.symbol(c) is None:
         raise HTTPException(422, "只支持 6 位数字的 A 股 / ETF 代码，其他代码请手动填写价格")
     try:
         return quotes.get_quote(c)
@@ -807,7 +807,7 @@ def _market_data(code: str, user: str, fn):
     if wait:
         raise HTTPException(429, f"取行情太频繁了（每分钟最多 {QUOTE_LIMIT} 次），{wait} 秒后再试", headers={"Retry-After": str(wait)})
     c = _code(code)
-    if quotes.market_prefix(c) is None:
+    if quotes.symbol(c) is None:
         raise HTTPException(422, "只支持 6 位数字的 A 股 / ETF 代码")
     try:
         return fn(c)

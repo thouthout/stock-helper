@@ -90,7 +90,8 @@ def parse_indexes(text: str) -> list[dict[str, Any]]:
             name, price, chg, pct = f[1].strip(), float(f[3]), float(f[31]), float(f[32])
             if not name or len(name) > 12 or price <= 0 or abs(pct) > 40:
                 continue
-            out.append({"name": name, "code": f[2], "price": price, "chg": chg, "pct": pct})
+            sym = part.split('="', 1)[0].strip().rsplit("v_", 1)[-1]
+            out.append({"name": name, "code": f[2], "sym": sym if sym in IDX else None, "price": price, "chg": chg, "pct": pct})
         except Exception:
             continue
     return out

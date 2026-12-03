@@ -17,7 +17,7 @@ import threading
 import time
 from typing import Any, Callable
 
-from .quotes import BREAKER_SECONDS, QuoteError, _http_get, _num, market_prefix
+from .quotes import BREAKER_SECONDS, QuoteError, _http_get, _num, INDEX_NAMES, symbol
 
 log = logging.getLogger("t0journal.klines")
 
@@ -34,7 +34,7 @@ def _bar(t: str, o: float, h: float, low: float, c: float, v: float) -> dict[str
 
 
 def parse_tencent_kline(text: str, code: str, period: str) -> dict[str, Any]:
-    sym = market_prefix(code) + code            # type: ignore[operator]
+    sym = symbol(code)
     try:
         node = json.loads(text)["data"][sym]
     except (ValueError, KeyError, TypeError):
@@ -73,7 +73,7 @@ def parse_sina_kline(text: str, code: str, period: str) -> dict[str, Any]:
 
 
 def parse_tencent_minute(text: str, code: str) -> dict[str, Any]:
-    sym = market_prefix(code) + code            # type: ignore[operator]
+    sym = symbol(code)
     try:
         node = json.loads(text)["data"][sym]
         inner = node["data"]
@@ -87,12 +87,13 @@ def parse_tencent_minute(text: str, code: str) -> dict[str, Any]:
         raise QuoteError("今天还没有分时数据")
     if len(day) != 8:
         raise QuoteError("腾讯返回的分时格式不对")
-    pts, prev_v, prev_a = [], 0.0, 0.0
+    is_index = code in INDEX_NAMES                                         # 指数没有"成交均价"（成交额 ÷ 成交量得不到点位），均价线改用今天到这一分钟为止的平均点位
+    pts, prev_v, prev_a, p_sum = [], 0.0, 0.0, 0.0
     for line in rows:
         f = str(line).split(" ")
-        if len(f) < 4 or len(f[0]) != 4:
+        if len(f) < (3 if is_index else 4) or len(f[0]) != 4:              # 北证50 的分时没有成交额那一列
             raise QuoteError("腾讯返回的分时格式不对")
-        p, cv, ca = _num(f[1]), _num(f[2]), _num(f[3])
+        p, cv, ca = _num(f[1]), _num(f[2]), _num(f[3]) if len(f) > 3 else 0.0
         if p <= 0:
             continue
         if f[0] > "1500":                                                  # 创业板、科创板 15:05~15:30 有盘后固定价格交易，腾讯会把这些点也放进分时；
@@ -100,28 +101,29 @@ def parse_tencent_minute(text: str, code: str) -> dict[str, Any]:
         pts.append({
             "t": f"{f[0][:2]}:{f[0][2:]}", "p": p,
             "v": max(cv - prev_v, 0.0),                                    # 这一分钟的成交量（手）
-            "avg": round(ca / (cv * 100), 4) if cv > 0 else p,             # 均价线：累计成交额 / 累计成交股数
+            "avg": round((p_sum + p) / (len(pts) + 1), 4) if is_index else round(ca / (cv * 100), 4) if cv > 0 else p,     # 均价线：累计成交额 / 累计成交股数
         })
+        p_sum += p
         prev_v, prev_a = cv, ca
     if not pts:
         raise QuoteError("今天还没有分时数据")
     return {"code": code, "date": f"{day[:4]}-{day[4:6]}-{day[6:]}", "prev_close": _num(qt[4]) if len(qt) > 4 else None,
-            "points": pts, "source": "tencent"}
+            "points": pts, "source": "tencent", "is_index": is_index}
 
 
 def fetch_tencent_kline(code: str, period: str) -> dict[str, Any]:
-    url = f"https://ifzq.gtimg.cn/appstock/app/kline/mkline?param={market_prefix(code)}{code},{period},,{MAX_BARS}"
+    url = f"https://ifzq.gtimg.cn/appstock/app/kline/mkline?param={symbol(code)},{period},,{MAX_BARS}"
     return parse_tencent_kline(_http_get(url, UA, "utf-8"), code, period)
 
 
 def fetch_sina_kline(code: str, period: str) -> dict[str, Any]:
     url = ("https://quotes.sina.cn/cn/api/json_v2.php/CN_MarketDataService.getKLineData"
-           f"?symbol={market_prefix(code)}{code}&scale={PERIODS[period]}&ma=no&datalen={MAX_BARS}")
+           f"?symbol={symbol(code)}&scale={PERIODS[period]}&ma=no&datalen={MAX_BARS}")
     return parse_sina_kline(_http_get(url, {"Referer": "https://finance.sina.com.cn", **UA}, "utf-8"), code, period)
 
 
 def fetch_tencent_minute(code: str, period: str = "") -> dict[str, Any]:
-    url = f"https://web.ifzq.gtimg.cn/appstock/app/minute/query?code={market_prefix(code)}{code}"
+    url = f"https://web.ifzq.gtimg.cn/appstock/app/minute/query?code={symbol(code)}"
     return parse_tencent_minute(_http_get(url, UA, "utf-8"), code)
 
 
@@ -131,7 +133,7 @@ _lock = threading.Lock()
 
 
 def _get(key: str, code: str, period: str, sources: tuple[tuple[str, Callable[[str, str], dict[str, Any]]], ...]) -> dict[str, Any]:
-    if market_prefix(code) is None:
+    if symbol(code) is None:
         raise QuoteError("只支持 6 位数字的 A 股 / ETF 代码")
     mono = time.monotonic()
     with _lock:
