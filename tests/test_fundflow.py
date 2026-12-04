@@ -7,6 +7,8 @@ from app import agent_tools, fundflow
 from app.quotes import QuoteError
 from test_auth import anon
 
+REAL_DAY_CHANGES = fundflow._day_changes          # 下面的 fixture 默认把它换掉，测它本身时再换回来
+
 ROWS = ["2026-12-02 09:31,-7068466.0,5095303.0,1973163.0,-3010732.0,-4057734.0",
         "2026-12-02 13:01,-89519982.0,57355869.0,32164120.0,-29923456.0,-59596526.0",
         "2026-12-02 15:00,-109013698.0,86497183.0,22516515.0,-44214467.0,-64799231.0"]
@@ -35,6 +37,7 @@ def flow_env(monkeypatch):
     def no_turnover(code):
         raise ConnectionError()
 
+    monkeypatch.setattr(fundflow, "_day_changes", no_turnover)
     monkeypatch.setattr(fundflow, "_turnover_inputs", no_turnover)       # 默认取不到换手率：不能影响资金流向本身，也不让测试去连网
     fundflow._cache.clear(); fundflow._rest_until.clear(); main._quote_hits.clear()
     yield
@@ -158,3 +161,21 @@ def test_daily_turnover_is_added_from_volume_and_todays_comes_from_the_quote(mon
     fundflow._cache.clear()
     monkeypatch.setattr(fundflow, "_turnover_inputs", lambda code: (0.0, {}, None, None))
     assert all("turnover" not in x for x in fundflow.get_flow("300364")["days"])
+
+
+def test_daily_change_is_added_from_adjusted_closes_and_todays_from_the_quote(monkeypatch):
+    from app import klines, quotes
+
+    monkeypatch.setattr(fundflow, "_http_get", lambda url, headers, enc: body())
+    bars = [{"t": "2026-11-27", "c": 20.0}, {"t": "2026-11-30", "c": 22.0}, {"t": "2026-12-01", "c": 19.8}, {"t": "2026-12-02", "c": 19.8}]
+    monkeypatch.setattr(klines, "get_kline", lambda code, period: {"bars": bars})
+    monkeypatch.setattr(quotes, "get_quote", lambda code: {"quote_date": "2026-12-02", "price": 20.79, "prev_close": 19.8})
+    monkeypatch.setattr(fundflow, "_day_changes", REAL_DAY_CHANGES)
+    d = {x["date"]: x.get("chg") for x in fundflow.get_flow("300364")["days"]}
+    assert d == {"2026-11-30": 10.0, "2026-12-01": -10.0, "2026-12-02": 5.0}        # 今天用现价比昨收，不用日 K 最后一根
+    fundflow._cache.clear()
+    monkeypatch.setattr(quotes, "get_quote", lambda code: (_ for _ in ()).throw(ConnectionError()))
+    assert fundflow.get_flow("300364")["days"][-1]["chg"] == 0.0                   # 行情取不到：退回日 K 自己的收盘价
+    fundflow._cache.clear()
+    monkeypatch.setattr(klines, "get_kline", lambda code, period: (_ for _ in ()).throw(ConnectionError()))
+    assert all("chg" not in x for x in fundflow.get_flow("300364")["days"])

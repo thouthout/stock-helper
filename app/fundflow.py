@@ -122,6 +122,31 @@ def add_turnover(result: dict[str, Any], code: str) -> None:
             d["turnover"] = round(min(v * 100 / shares * 100, 100.0), 2)
 
 
+def _day_changes(code: str) -> dict[str, float]:
+    """每个交易日的涨跌幅（%）：前复权日 K 的收盘价比前一天的收盘价（除权除息那天也对得上）；今天的用行情里的现价比昨收。"""
+    from . import klines, quotes
+    bars = klines.get_kline(code, "day")["bars"]
+    out = {b["t"]: (b["c"] / a["c"] - 1) * 100 for a, b in zip(bars, bars[1:])}
+    try:
+        q = quotes.get_quote(code)
+        if q.get("quote_date") and float(q.get("prev_close") or 0) > 0 and float(q.get("price") or 0) > 0:
+            out[q["quote_date"]] = (float(q["price"]) / float(q["prev_close"]) - 1) * 100
+    except Exception:
+        pass
+    return out
+
+
+def add_changes(result: dict[str, Any], code: str) -> None:
+    """给按天的主力净额配上当天的涨跌幅（%）。取不到就不加，不影响资金流向本身。"""
+    try:
+        chg = _day_changes(code)
+    except Exception:
+        return
+    for d in result.get("days") or []:
+        if d["date"] in chg:
+            d["chg"] = round(chg[d["date"]], 2)
+
+
 def get_flow(code: str) -> dict[str, Any]:
     pre = market_prefix(code)
     if pre is None:
@@ -140,6 +165,7 @@ def get_flow(code: str) -> dict[str, Any]:
     try:
         result = parse(_http_get(URL.format(sym=pre + code), HEADERS, "utf-8"), code)
         add_turnover(result, code)
+        add_changes(result, code)
     except QuoteError as e:
         if e.not_found:
             raise
