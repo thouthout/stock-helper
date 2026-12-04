@@ -39,6 +39,7 @@ from . import fundflow
 from . import shareholders
 from . import chips
 from . import similar
+from . import volcmp
 from . import skills
 from . import search as stock_search
 
@@ -838,6 +839,12 @@ def get_fundflow(code: CodeQ, user: str = Depends(current_user)):
 def get_similar(code: CodeQ, user: str = Depends(current_user)):
     """历史相似情形统计：最近一个完整交易日满足了哪些条件，以及回测里这些条件之后几天的涨跌和平时比怎么样。不是预测。"""
     return _market_data(code, user, similar.get)
+
+
+@app.get("/api/volcmp")
+def get_volcmp(code: CodeQ, user: str = Depends(current_user)):
+    """今天到现在的换手率（成交量），和昨天同一时刻、昨天全天的比。"""
+    return _market_data(code, user, volcmp.get)
 
 
 @app.get("/api/chips")
