@@ -2,7 +2,7 @@
 
 数据来自腾讯自选股的行情接口（一次请求同时拿到走势和当前的累计数）：
     https://proxy.finance.qq.com/cgi/cgi-bin/fundflow/hsfundtab?code=sz300364&type=todayFundTrend,todayFundFlow
-    historyFundFlow.oneDayKlineList 是最近 20 个交易日每天的主力净额和收盘价。
+    historyFundFlow.oneDayKlineList 是最近 50 个交易日每天的主力净额和收盘价。
     todayFundTrend.minList 每分钟一个点（time 形如 202612020930），各项都是到那一分钟为止的累计净额（元），主力 = 超大单 + 大单。
 
 为什么用它（2026-12-02 实测对比过三家）：
@@ -25,7 +25,7 @@ from typing import Any
 
 from .quotes import QuoteError, _http_get, market_prefix
 
-URL = "https://proxy.finance.qq.com/cgi/cgi-bin/fundflow/hsfundtab?code={sym}&type=todayFundTrend,todayFundFlow,historyFundFlow&klineNeedDay=20"       # 每日的数最多给 20 个交易日，不含今天
+URL = "https://proxy.finance.qq.com/cgi/cgi-bin/fundflow/hsfundtab?code={sym}&type=todayFundTrend,todayFundFlow,historyFundFlow&klineNeedDay=50"       # 每日的数最多给 50 个交易日（再多上游报错），不含今天
 HEADERS = {"User-Agent": "Mozilla/5.0"}
 SOURCE_NAME = "腾讯财经"
 BUSY = "资金流向暂时取不到，过一会儿再看"
@@ -78,7 +78,7 @@ def parse(text: str, code: str) -> dict[str, Any]:
            "main_net": last["main"], "main_is": "超大单 + 大单", "main_in": None, "main_out": None,
            "tiers": [{"name": n, "net": last[k]} for n, k in (("超大单", "super"), ("大单", "large"), ("中单", "medium"), ("小单", "small"))],
            "points": pts, "source": "tencent", "source_name": SOURCE_NAME, "stale": False}
-    days: list[dict[str, Any]] = []                                       # 最近 20 个交易日每天的主力净额（不含今天），再把今天到现在的接在后面
+    days: list[dict[str, Any]] = []                                       # 最近 50 个交易日每天的主力净额（不含今天），再把今天到现在的接在后面
     for r in ((d.get("historyFundFlow") or {}).get("oneDayKlineList") or []):
         try:
             dt, price = str(r["date"]), _num(r.get("price") or 0)
