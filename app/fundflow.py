@@ -43,7 +43,7 @@ def _num(v: Any) -> float:
     return float(str(v).strip())
 
 
-def parse(text: str, code: str) -> dict[str, Any]:
+def parse(text: str, code: str, slack: float = 0.0) -> dict[str, Any]:
     try:
         d = json.loads(text).get("data")
     except Exception:
@@ -63,7 +63,7 @@ def parse(text: str, code: str) -> dict[str, Any]:
             main, sup, large, medium, small = (_num(r[k]) for k in ("MainNetInflow", "SuperNetInflow", "BigNetInflow", "NormalNetInflow", "SmallNetInflow"))
         except (KeyError, ValueError):
             continue
-        if abs(main - (large + sup)) > max(2.0, abs(main) * 1e-6):       # 主力应该正好等于超大单 + 大单；对不上说明字段的意思变了，这份数据不能用
+        if abs(main - (large + sup)) > max(2.0, abs(main) * 1e-6, slack):       # 主力应该正好等于超大单 + 大单；对不上说明字段的意思变了，这份数据不能用
             raise QuoteError("资金流向的数据格式不对，暂时取不到")
         d8 = "%s-%s-%s" % (t[:4], t[4:6], t[6:8])
         if d8 != day:
@@ -90,8 +90,9 @@ def parse(text: str, code: str) -> dict[str, Any]:
     out["days"] = days + [{"date": day, "main": last["main"], "price": None}]
     try:                                                                  # 流入、流出分开的数是另一段里的；只有和走势的最后一个点对得上（是同一时刻的）才用
         mi, mo = _num(today["mainIn"]), _num(today["mainOut"])
-        if abs((mi - mo) - last["main"]) <= max(2.0, abs(last["main"]) * 0.002):
+        if abs((mi - mo) - last["main"]) <= max(2.0, abs(last["main"]) * 0.002, slack):
             out["main_in"], out["main_out"] = round(mi), round(mo)
+            out["retail_in"], out["retail_out"] = round(_num(today["retailIn"])), round(_num(today["retailOut"]))     # 散户 = 中单 + 小单
     except (KeyError, ValueError, TypeError):
         pass
     return out
@@ -145,6 +146,61 @@ def add_changes(result: dict[str, Any], code: str) -> None:
     for d in result.get("days") or []:
         if d["date"] in chg:
             d["chg"] = round(chg[d["date"]], 2)
+
+
+MARKET_SLACK = 1e8                # 指数的分钟数据里，主力和「超大单 + 大单」会差一个固定的零头（实测 0.12 亿，相对上百亿可以不计）；差到 1 亿以上才算格式变了
+MARKET = (("sh", "000001"), ("sz", "399001"))        # 上证指数 + 深证成指 = 沪深两市（和大盘成交额同一个口径，不含北交所）
+
+
+def combine(parts: list[dict[str, Any]]) -> dict[str, Any]:
+    """把沪、深两份资金流向加成一份。只加两边都有的时刻和日期，免得一边缺数时把半份当成全部。"""
+    a = parts[0]
+    if any(p["date"] != a["date"] for p in parts):
+        raise QuoteError("沪深两市的资金流向不是同一天的，暂时取不到")
+    keys = ("main", "super", "large", "medium", "small")
+    by_t = [{x["t"]: x for x in p["points"]} for p in parts]
+    pts = [dict({"t": t}, **{k: sum(m[t][k] for m in by_t) for k in keys}) for t in sorted(set.intersection(*(set(m) for m in by_t)))]
+    if not pts:
+        raise QuoteError("大盘今天还没有资金流向数据")
+    last = pts[-1]
+    by_d = [{x["date"]: x["main"] for x in p["days"][:-1]} for p in parts]
+    days = [{"date": d, "main": sum(m[d] for m in by_d), "price": None} for d in sorted(set.intersection(*(set(m) for m in by_d)))]
+    out = {"code": "market", "name": "沪深两市", "date": a["date"], "time": last["t"], "closed": last["t"] >= "15:00",
+           "main_net": last["main"], "retail_net": last["medium"] + last["small"], "main_is": a["main_is"], "retail_is": "中单 + 小单",
+           "tiers": [{"name": n, "net": last[k]} for n, k in (("超大单", "super"), ("大单", "large"), ("中单", "medium"), ("小单", "small"))],
+           "points": pts, "days": days + [{"date": a["date"], "main": last["main"], "price": None}],
+           "source": "tencent", "source_name": SOURCE_NAME, "stale": False}
+    same_minute = all(p["time"] == last["t"] for p in parts)       # 流入、流出分开的数是各自最新时刻的，两边不是同一分钟就不加
+    for k in ("main_in", "main_out", "retail_in", "retail_out"):
+        out[k] = sum(p[k] for p in parts) if same_minute and all(p.get(k) is not None for p in parts) else None
+    return out
+
+
+def get_market_flow() -> dict[str, Any]:
+    """沪深两市合计的主力 / 散户资金（按单子大小分的统计，不是真的区分了机构和个人）。"""
+    mono = time.monotonic()
+    with _lock:
+        hit = _cache.get("market")
+        if hit and hit[0] > mono:
+            return hit[2]
+        resting = _rest_until.get("mk", 0) > mono
+    old = dict(hit[2], stale=True) if hit and mono - hit[1] <= STALE_OK else None
+    if resting:
+        if old:
+            return old
+        raise QuoteError(BUSY)
+    try:
+        result = combine([parse(_http_get(URL.format(sym=pre + code), HEADERS, "utf-8"), code, MARKET_SLACK) for pre, code in MARKET])
+    except Exception as e:
+        with _lock:
+            _rest_until["mk"] = time.monotonic() + REST_SECONDS
+        if old:
+            return old
+        raise e if isinstance(e, QuoteError) else QuoteError(BUSY)
+    now = time.monotonic()
+    with _lock:
+        _cache["market"] = (now + (CLOSED_TTL if result["closed"] else CACHE_TTL), now, result)
+    return result
 
 
 def get_flow(code: str) -> dict[str, Any]:

@@ -58,6 +58,9 @@ h1{font-size:26px;margin:0 0 4px;font-weight:650}
 .mkt .pill.up{background:var(--up)}.mkt .pill.down{background:var(--down)}.mkt .pill.flat{background:var(--ink2)}
 .mkt .mrow>span.src{margin-left:auto;border-left:0;padding-right:0;font-size:11px}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .mkt .pill{color:#15171a}}
+.mkt .mflow .tiers{font-size:12px}.mkt .mflow .tiers i{font-style:normal;font-weight:600}.mkt .mflow .tiers i.up{color:var(--up)}.mkt .mflow .tiers i.down{color:var(--down)}
+.mkt .mfbtn{border:1px solid var(--line);background:none;border-radius:8px;padding:2px 10px;font:inherit;font-size:12px;color:var(--ink2);cursor:pointer}
+.mkt .flowchart{margin-top:8px;padding-top:8px}
 .mkt .msum{display:none}
 /* 手机上：默认收成一行摘要（上证指数 + 成交额 + 放量/缩量），点一下展开成两列的格子，不用左右滑 */
 @media (max-width:760px){
@@ -66,7 +69,7 @@ h1{font-size:26px;margin:0 0 4px;font-weight:650}
   .mkt .msum .sx{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .mkt .msum b{font-size:14px}.mkt .msum .arr{flex:none;transition:transform .15s}
   .mkt.open .msum .arr{transform:rotate(180deg)}
-  .mkt:not(.open) .mrow{display:none}
+  .mkt:not(.open) .mrow,.mkt:not(.open) .flowchart{display:none}.mkt .flowchart{padding:8px 12px}
   .mkt.open .mrow{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin:0;padding:10px 12px;border-top:1px solid var(--line)}
   .mkt .mrow>span{padding:0;border-left:0;flex-wrap:wrap;gap:2px 6px;white-space:normal}
   .mkt .mrow>span:not(.idx){grid-column:1/-1}
@@ -783,7 +786,7 @@ label.autochk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color
   /* 主力资金流向（腾讯财经口径）：今天到现在主力净流入或净流出多少、各档净额，和一分钟一个点的走势。一次请求全拿到。
      盘中 45 秒取一次，收盘后 10 分钟一次；取不到就整块不显示，不拿别的来源顶替 */
   var flowS=null,flowAt=0,flowCode='';
-  function money(v){var a=Math.abs(v);return a>=1e8?(a/1e8).toFixed(2)+' 亿':fmt(Math.round(a/1e4))+' 万'}
+  function money(v){var a=Math.abs(v);return a>=1e10?fmt(Math.round(a/1e8))+' 亿':a>=1e8?(a/1e8).toFixed(2)+' 亿':fmt(Math.round(a/1e4))+' 万'}
   function moneyS(v){return (v>0?'+':v<0?'−':'')+money(v)}
   function flowOk(){var f=flowS,q=lastQuote;return !!(f&&f.code===S.code&&q&&q.is_today&&f.date===q.quote_date&&f.points&&f.points.length)}
   function renderFlow(){
@@ -847,7 +850,7 @@ label.autochk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color
       h+='<polyline points="'+pts.join(' ')+'" fill="none" stroke="var(--note,var(--ink2))" stroke-width="1.5" stroke-linejoin="round"/>'+pts.map(function(p){var xy=p.split(',');return '<circle cx="'+xy[0]+'" cy="'+xy[1]+'" r="2.2" fill="var(--note,var(--ink2))"/>'}).join('');
     }
     h+='<g class="hov" visibility="hidden"><rect y="'+TP+'" height="'+(H-TP-B)+'" width="'+step.toFixed(1)+'" fill="var(--ink2)" opacity=".10"/></g>';
-    el.innerHTML='<div class="fh"><b>每天的主力资金</b>'+flowSeg(f.days.length)+'<i class="bar">净流入</i><i class="bar dn">净流出</i>'+(CH?'<i class="tx">'+(wide?'涨跌%（柱子下面那行）':'当天涨跌（下面那排小柱，数字看悬停）')+'</i>':'')+(hasT?'<i class="tl">换手率（下面那条线）</i>':'')+'<span>'+tNote+'这 '+n+' 个交易日合计'+(sum>=0?'净流入 ':'净流出 ')+money(sum)+'；最后一根是今天到 '+f.time+' 的'+(f.closed?'':'，还会变')+' · '+esc(f.source_name)+'</span></div>'+
+    el.innerHTML='<div class="fh"><b>'+(f.code==='market'?'大盘':'')+'每天的主力资金</b>'+flowSeg(f.days.length)+'<i class="bar">净流入</i><i class="bar dn">净流出</i>'+(CH?'<i class="tx">'+(wide?'涨跌%（柱子下面那行）':'当天涨跌（下面那排小柱，数字看悬停）')+'</i>':'')+(hasT?'<i class="tl">换手率（下面那条线）</i>':'')+'<span>'+tNote+'这 '+n+' 个交易日合计'+(sum>=0?'净流入 ':'净流出 ')+money(sum)+'；最后一根是今天到 '+f.time+' 的'+(f.closed?'':'，还会变')+' · '+esc(f.source_name)+'</span></div>'+
       '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="每天的主力资金净额">'+h+'</svg><div class="tip" hidden></div>';
     el.hidden=false;
     var svg=el.querySelector('svg'),g=svg.querySelector('.hov'),gr=g.querySelector('rect'),tip=el.querySelector('.tip');
@@ -862,9 +865,12 @@ label.autochk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color
     }
     svg.addEventListener('mousemove',move);svg.addEventListener('mouseleave',hide);svg.addEventListener('touchstart',move,{passive:true});svg.addEventListener('touchmove',move,{passive:true});
   }
-  function renderFlowChart(){
-    var el=$('flowChart'),f=flowS;
-    if(!flowOk()||f.points.length<2){el.hidden=true;el.innerHTML='';return}
+  function renderFlowChart(){drawFlow($('flowChart'),flowOk()?flowS:null,'f');drawMktFlow()}
+  /* 个股和大盘共用一套画法；pid 是 svg 里渐变 / 裁剪的 id 前缀，两张图同时在页面上时不能重名 */
+  function drawFlow(el,f,pid){
+    if(!el)return;
+    if(!f||!f.points||f.points.length<2){el.hidden=true;el.innerHTML='';return}
+    var who=f.code==='market'?'大盘':'';
     var hasDays=f.days&&f.days.length>=2;
     if(flowMode!=='min'&&hasDays){renderFlowDays(el,f);return}
     var P=f.points,W=Math.max(300,Math.min(el.clientWidth||900,1600)),H=W<560?150:170,L=58,R=12,TP=8,B=20;
@@ -874,9 +880,9 @@ label.autochk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color
     var X=function(t){return L+(W-L-R)*Math.min(Math.max(slotOf(t),0),240)/240},Y=function(v){return TP+(H-TP-B)*(mx-v)/(mx-mn)},y0=Y(0);
     var ln=function(k){return P.map(function(p){return X(p.t).toFixed(1)+','+Y(p[k]).toFixed(1)}).join(' ')};
     var main=ln('main'),area='M'+X(P[0].t).toFixed(1)+','+y0.toFixed(1)+' L'+main.replace(/ /g,' L')+' L'+X(P[P.length-1].t).toFixed(1)+','+y0.toFixed(1)+' Z';
-    var h='<defs><linearGradient id="fgu" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="'+TP+'" y2="'+y0.toFixed(1)+'"><stop offset="0" stop-color="var(--up)" stop-opacity=".30"/><stop offset="1" stop-color="var(--up)" stop-opacity=".03"/></linearGradient>'+
-      '<linearGradient id="fgd" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="'+y0.toFixed(1)+'" y2="'+(H-B)+'"><stop offset="0" stop-color="var(--down)" stop-opacity=".03"/><stop offset="1" stop-color="var(--down)" stop-opacity=".30"/></linearGradient>'+
-      '<clipPath id="fcu"><rect x="0" y="0" width="'+W+'" height="'+y0.toFixed(1)+'"/></clipPath><clipPath id="fcd"><rect x="0" y="'+y0.toFixed(1)+'" width="'+W+'" height="'+(H-y0).toFixed(1)+'"/></clipPath></defs>';
+    var h='<defs><linearGradient id="'+pid+'gu" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="'+TP+'" y2="'+y0.toFixed(1)+'"><stop offset="0" stop-color="var(--up)" stop-opacity=".30"/><stop offset="1" stop-color="var(--up)" stop-opacity=".03"/></linearGradient>'+
+      '<linearGradient id="'+pid+'gd" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="'+y0.toFixed(1)+'" y2="'+(H-B)+'"><stop offset="0" stop-color="var(--down)" stop-opacity=".03"/><stop offset="1" stop-color="var(--down)" stop-opacity=".30"/></linearGradient>'+
+      '<clipPath id="'+pid+'cu"><rect x="0" y="0" width="'+W+'" height="'+y0.toFixed(1)+'"/></clipPath><clipPath id="'+pid+'cd"><rect x="0" y="'+y0.toFixed(1)+'" width="'+W+'" height="'+(H-y0).toFixed(1)+'"/></clipPath></defs>';
     [mx-(mx>0?pad:0),0,mn+(mn<0?pad:0)].forEach(function(v){
       var y=Y(v);if(v!==0&&Math.abs(y-y0)<13)return;
       h+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y.toFixed(1)+'" y2="'+y.toFixed(1)+'" stroke="var(--line)"'+(v===0?'':' stroke-dasharray="3 4"')+'/><text x="'+(L-6)+'" y="'+(y+4).toFixed(1)+'" font-size="11" text-anchor="end" fill="var(--ink2)">'+(v===0?'0':moneyS(v))+'</text>';
@@ -885,12 +891,12 @@ label.autochk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color
       if(W<560&&i%2)return;
       var x=L+(W-L-R)*a[1]/240;h+='<text x="'+x.toFixed(1)+'" y="'+(H-5)+'" font-size="11" text-anchor="'+a[2]+'" fill="var(--ink2)">'+(W<560&&i===2?'11:30':a[0])+'</text>';
     });
-    h+='<path d="'+area+'" fill="url(#fgu)" clip-path="url(#fcu)"/><path d="'+area+'" fill="url(#fgd)" clip-path="url(#fcd)"/>'+
+    h+='<path d="'+area+'" fill="url(#'+pid+'gu)" clip-path="url(#'+pid+'cu)"/><path d="'+area+'" fill="url(#'+pid+'gd)" clip-path="url(#'+pid+'cd)"/>'+
        '<polyline points="'+ln('small')+'" fill="none" stroke="var(--ink2)" stroke-width="1.2" stroke-dasharray="4 3" opacity=".8"/>'+
-       '<polyline points="'+main+'" fill="none" stroke="var(--up)" stroke-width="1.8" stroke-linejoin="round" clip-path="url(#fcu)"/><polyline points="'+main+'" fill="none" stroke="var(--down)" stroke-width="1.8" stroke-linejoin="round" clip-path="url(#fcd)"/>'+
+       '<polyline points="'+main+'" fill="none" stroke="var(--up)" stroke-width="1.8" stroke-linejoin="round" clip-path="url(#'+pid+'cu)"/><polyline points="'+main+'" fill="none" stroke="var(--down)" stroke-width="1.8" stroke-linejoin="round" clip-path="url(#'+pid+'cd)"/>'+
        '<g class="hov" visibility="hidden"><line y1="'+TP+'" y2="'+(H-B)+'" stroke="var(--ink2)" stroke-dasharray="3 3"/><circle r="4" stroke="var(--surface)" stroke-width="2"/></g>';
     var last=P[P.length-1];
-    el.innerHTML='<div class="fh"><b>今天的主力资金走势</b>'+(hasDays?flowSeg(f.days.length):'')+'<i>主力净额（现在 '+moneyS(last.main)+'）</i><i class="l2">小单净额（'+moneyS(last.small)+'）</i><span>到每一分钟为止的累计：线往上 = 这段时间净流入，往下 = 净流出 · '+esc(f.source_name)+'</span></div>'+
+    el.innerHTML='<div class="fh"><b>'+who+'今天的主力资金走势</b>'+(hasDays?flowSeg(f.days.length):'')+'<i>主力净额（现在 '+moneyS(last.main)+'）</i><i class="l2">小单净额（'+moneyS(last.small)+'）</i><span>到每一分钟为止的累计：线往上 = 这段时间净流入，往下 = 净流出 · '+esc(f.source_name)+'</span></div>'+
       '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="今天的主力资金走势">'+h+'</svg><div class="tip" hidden></div>';
     el.hidden=false;
     var svg=el.querySelector('svg'),g=svg.querySelector('.hov'),tip=el.querySelector('.tip'),gl=g.querySelector('line'),gc=g.querySelector('circle');
@@ -1092,13 +1098,37 @@ label.autochk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color
   /* 大盘成交额那一行：今天到现在两市成交多少、比昨天同一时刻多还是少、按比例估的全天、涨跌家数。盘中 30 秒取一次，收盘后取到一次就够；取不到就整行不显示 */
   var mktAt=0,mktDone=false,mktOpen=LSget(KEYBASE+':mktOpen')==='1';      /* 手机上那条是否展开：记在浏览器里，下次打开还是上次的样子 */
   $('mkt').addEventListener('click',function(e){
+    var fb=e.target.closest&&e.target.closest('.mfbtn');
+    if(fb){mfOpen=!mfOpen;LSset(KEYBASE+':mfOpen',mfOpen?'1':'0');if(lastMkt)renderMarket(lastMkt);return}
     var b=e.target.closest&&e.target.closest('.msum');if(!b)return;
     mktOpen=!mktOpen;LSset(KEYBASE+':mktOpen',mktOpen?'1':'0');$('mkt').classList.toggle('open',mktOpen);b.setAttribute('aria-expanded',mktOpen?'true':'false');
   });
+  /* 大盘资金：沪深两市合计的主力 / 散户净额（腾讯按单子大小分的统计）。「看走势」展开后和个股那张图一样 */
+  var mfS=null,mfAt=0,mfOpen=LSget(KEYBASE+':mfOpen')==='1';
+  function mfRow(){
+    var f=mfS;if(!f||!lastMkt||f.date!==lastMkt.date)return '';        /* 和上面成交额不是同一天的就不显示 */
+    var io=function(v){return '<b class="'+ud(v)+'">'+(v>0?'净流入 ':v<0?'净流出 ':'')+yi(Math.abs(v))+'</b>'},wy=function(v){return v==null?'':yi(v)};
+    var tip=f.main_in!=null?' title="主力：流入 '+wy(f.main_in)+'，流出 '+wy(f.main_out)+(f.retail_in!=null?'；散户：流入 '+wy(f.retail_in)+'，流出 '+wy(f.retail_out):'')+'"':'';
+    return '<div class="mrow mflow"><span'+tip+'><span class="tag">资金</span>主力 '+io(f.main_net)+'</span><span'+tip+'>散户 '+io(f.retail_net)+'</span>'+
+      '<span class="tiers">'+f.tiers.map(function(t){return esc(t.name)+' <i class="'+ud(t.net)+'">'+yiS(t.net)+'</i>'}).join('　')+'</span>'+
+      '<span><button type="button" class="mfbtn" aria-expanded="'+(mfOpen?'true':'false')+'">'+(mfOpen?'收起走势 ▴':'看走势 ▾')+'</button></span>'+
+      '<span class="src" title="主力 = 超大单 + 大单（单笔成交 ≥ 20 万元或 ≥ 6 万股），散户 = 中单 + 小单。每笔成交有买就有卖，所以散户净额就是主力净额的相反数。">'+f.time+(f.closed?' 已收盘':'')+' · '+esc(f.source_name)+'，沪深合计；按单子大小分，不是真的区分机构和个人，也没有「游资」这一项；不是买卖信号</span></div>'+
+      '<div class="flowchart" id="mktFlowChart" hidden></div>';
+  }
+  function drawMktFlow(){var el=$('mktFlowChart');if(el)drawFlow(el,mfOpen?mfS:null,'m')}
+  function maybeMarketFlow(){
+    if(!API)return;
+    var now=Date.now();if(now-mfAt<(mfS&&mfS.closed?600000:45000))return;mfAt=now;
+    fetch(API+'marketflow',{credentials:'same-origin'}).then(function(r){return r.ok?r.json():null}).then(function(j){
+      if(j&&j.points){mfS=j;if(lastMkt)renderMarket(lastMkt)}
+    }).catch(function(){});
+  }
+  var lastMkt=null;
   function yi(v){return fmt(Math.round(v/1e8))+' 亿'}
   function yiS(v){return (v>0?'+':v<0?'−':'')+fmt(Math.round(Math.abs(v)/1e8))+' 亿'}
   function renderMarket(m){
     var el=$('mkt');if(!m){el.hidden=true;return}
+    lastMkt=m;
     var c=function(v){return v>0?'up':v<0?'down':''},h=[],today=m.date===todayStr();
     var w=m.diff>0?'放量':m.diff<0?'缩量':'持平';
     h.push('<span><span class="tag">大盘</span>沪深成交 <b>'+yi(m.amount)+'</b></span>');
@@ -1113,8 +1143,8 @@ label.autochk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color
     var i0=(m.indexes||[])[0],sum='<span class="tag">大盘</span><span class="sx">'+
       (i0?esc(i0.name.replace('指数',''))+' <b class="'+c(i0.pct)+'">'+(i0.pct>0?'+':i0.pct<0?'−':'')+Math.abs(i0.pct).toFixed(2)+'%</b> ':'')+'成交 <b>'+yi(m.amount)+'</b></span>'+
       (m.diff!=null?'<span class="pill '+(c(m.diff)||'flat')+'">'+w+'</span>':'')+'<span class="arr" aria-hidden="true">▾</span>';
-    el.innerHTML='<button type="button" class="msum" aria-expanded="'+(mktOpen?'true':'false')+'">'+sum+'</button>'+(ix?'<div class="mrow">'+ix+'</div>':'')+'<div class="mrow">'+h.join('')+'</div>';
-    el.classList.toggle('open',mktOpen);el.hidden=false;
+    el.innerHTML='<button type="button" class="msum" aria-expanded="'+(mktOpen?'true':'false')+'">'+sum+'</button>'+(ix?'<div class="mrow">'+ix+'</div>':'')+'<div class="mrow">'+h.join('')+'</div>'+mfRow();
+    el.classList.toggle('open',mktOpen);el.hidden=false;drawMktFlow();
   }
   function maybeMarket(){
     if(!API||mktDone)return;
@@ -1124,6 +1154,7 @@ label.autochk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color
     }).catch(function(){});
   }
   maybeMarket();                                    /* 打开页面就取一次，不等个股行情 */
+  maybeMarketFlow();
   /* 打开页面/切换股票时：行情和当天记录同时去取（各等各的），但行情的结果要等当天记录载入完再套上去，顺序和以前一样 */
   function preQuote(){return API&&/^\d{6}$/.test(S.code||'')?fetch(API+'quote?code='+encodeURIComponent(S.code),{credentials:'same-origin'}):null}
   function loadDayAndQuote(){var pre=preQuote();if(pre)pre.catch(function(){});return pullDay().then(function(){return fetchQuote(false,pre)})}
@@ -1149,7 +1180,7 @@ label.autochk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color
       if(q.is_today)S.closeP=q.closed?q.price:0;              // 已收盘（行情时间 ≥ 15:00）：最新价就是今日收盘价；盘中没有收盘价
       if((S.openP!==oldOpen||S.closeP!==oldClose)&&hasContent())save();   // 当天已有记录：把行情里的开盘价/收盘价同步进去
       else lsSave();
-      renderQuote();render();maybeDayState(q);maybeMarket();maybeFlow(q);maybeVol(q);maybeSimilar();maybeChips();maybeHolders();
+      renderQuote();render();maybeDayState(q);maybeMarket();maybeMarketFlow();maybeFlow(q);maybeVol(q);maybeSimilar();maybeChips();maybeHolders();
       var t=q.quote_time?q.quote_time.replace('T',' ').slice(0,19):'',src=q.source==='sina'?'新浪财经':'腾讯财经';
       var base='今开 '+(q.open>0?pf(q.open):'—')+'　昨收 '+pf(q.prev_close)+'　最高 '+pf(q.high)+'　最低 '+pf(q.low)+'（'+t+'，'+src+'）';
       if(q.closed)setQuote(base+'。已收盘：当前价就是今日收盘价（已自动记入当天记录）。价格都来自行情，不能手动改。');

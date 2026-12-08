@@ -179,3 +179,61 @@ def test_daily_change_is_added_from_adjusted_closes_and_todays_from_the_quote(mo
     fundflow._cache.clear()
     monkeypatch.setattr(klines, "get_kline", lambda code, period: (_ for _ in ()).throw(ConnectionError()))
     assert all("chg" not in x for x in fundflow.get_flow("300364")["days"])
+
+
+TODAY_SH = {"stockCode": "sh000001", "mainIn": "561642899", "mainOut": "670656597", "retailIn": "900", "retailOut": "800"}
+
+
+def _market_fake(calls=None, sz_rows=ROWS):
+    def fake(url, headers, enc):
+        if calls is not None:
+            calls.append(url)
+        if "code=sh000001" in url:
+            return body(code="000001", sym="sh000001", today=TODAY_SH)
+        return body(rows=sz_rows, code="399001", sym="sz399001", today=dict(TODAY_SH, stockCode="sz399001"))
+    return fake
+
+
+def test_market_flow_adds_shanghai_and_shenzhen_and_retail_is_medium_plus_small(monkeypatch):
+    monkeypatch.setattr(fundflow, "_http_get", _market_fake())
+    m = fundflow.get_market_flow()
+    assert (m["code"], m["date"], m["time"], m["closed"]) == ("market", "2026-12-02", "15:00", True)
+    assert m["main_net"] == -109013698 * 2 and m["retail_net"] == (22516515 + 86497183) * 2 == -m["main_net"]
+    assert {t["name"]: t["net"] for t in m["tiers"]}["超大单"] == -64799231 * 2
+    assert (m["main_in"], m["main_out"], m["retail_in"], m["retail_out"]) == (561642899 * 2, 670656597 * 2, 1800, 1600)
+    assert [d["date"] for d in m["days"]] == ["2026-11-30", "2026-12-01", "2026-12-02"] and m["days"][0]["main"] == -8111208 * 2 and m["days"][-1]["main"] == m["main_net"]
+    assert len(m["points"]) == len(fundflow.parse(body(), "300364")["points"])
+
+
+def test_market_flow_only_adds_minutes_both_markets_have_and_tolerates_the_small_upstream_gap(monkeypatch):
+    monkeypatch.setattr(fundflow, "_http_get", _market_fake(sz_rows=ROWS[:-1]))            # 深市少最后一分钟：合计停在两边都有的那一分钟，分开的流入流出不给
+    m = fundflow.get_market_flow()
+    assert m["time"] == m["points"][-1]["t"] < "15:00" and not m["closed"] and m["main_in"] is None
+    f = ROWS[-1].split(",")
+    off = ",".join([f[0], str(float(f[1]) + 11_800_000)] + f[2:])                           # 指数的分钟数据里主力比「超大单 + 大单」多出一千多万：大盘放行，个股照旧拒绝
+    assert fundflow.parse(body(rows=[off], code="000001", sym="sh000001"), "000001", fundflow.MARKET_SLACK)["main_net"] == round(float(f[1]) + 11_800_000)
+    with pytest.raises(QuoteError):
+        fundflow.parse(body(rows=[off]), "300364")
+
+
+def test_market_flow_endpoint_needs_login_caches_and_reports_errors(client, monkeypatch):
+    calls = []
+    monkeypatch.setattr(fundflow, "_http_get", _market_fake(calls))
+    assert anon(client, "GET", "/api/marketflow").status_code == 401
+    r = client.get("/api/marketflow")
+    assert r.status_code == 200 and r.json()["name"] == "沪深两市" and len(calls) == 2
+    assert client.get("/api/marketflow").json() == r.json() and len(calls) == 2
+    fundflow._cache.clear()
+
+    def boom(url, headers, enc):
+        raise ConnectionError()
+
+    monkeypatch.setattr(fundflow, "_http_get", boom)
+    assert client.get("/api/marketflow").status_code == 502
+
+
+def test_page_has_the_market_flow_row_and_says_what_it_is_not():
+    from pathlib import Path
+
+    html = Path("static/index.html").read_text(encoding="utf-8")
+    assert "marketflow" in html and "mktFlowChart" in html and "没有「游资」这一项" in html and "不是买卖信号" in html

@@ -1202,6 +1202,18 @@ def put_cash(body: CashIn, user: str = Depends(current_user)):
     return {"cash": float(body.cash) if body.cash is not None else None}
 
 
+@app.get("/api/marketflow")
+def get_market_flow(user: str = Depends(current_user)):
+    """沪深两市合计的主力 / 散户资金净额、今天的分钟走势、近 50 个交易日每天的主力净额。"""
+    wait = _quote_rate(user, time.monotonic())
+    if wait:
+        raise HTTPException(429, f"取行情太频繁了（每分钟最多 {QUOTE_LIMIT} 次），{wait} 秒后再试", headers={"Retry-After": str(wait)})
+    try:
+        return fundflow.get_market_flow()
+    except quotes.QuoteError as e:
+        raise HTTPException(502, str(e))
+
+
 @app.get("/api/market")
 def get_market(user: str = Depends(current_user)):
     """大盘成交额（放量 / 缩量）和涨跌家数；和个股行情共用每账号每分钟的次数上限。"""
