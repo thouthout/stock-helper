@@ -27,7 +27,7 @@ def clean():
 def test_compares_cumulative_volume_with_yesterday_at_the_same_minute():
     p = volcmp.parse(days(["0930 10 150 1", "1054 10 1350 3"]), SYM)
     assert p == {"date": "2026-12-04", "time": "10:54", "closed": False, "prev_date": "2026-12-03",
-                 "vol": 1350, "prev_same": 900, "prev_full": 2000, "diff_pct": 50.0}      # 15:00 以后的盘后成交不算进昨天全天
+                 "vol": 1350, "prev_same": 900, "prev_full": 2000, "est_full": 3000, "diff_pct": 50.0}      # 15:00 以后的盘后成交不算进昨天全天
 
 
 def test_between_two_of_yesterdays_rows_uses_the_earlier_one_and_close_compares_full_days():
@@ -47,6 +47,16 @@ def test_turnover_from_float_shares_and_none_without():
     assert (p["turnover"], p["prev_same_turnover"], p["prev_full_turnover"]) == (13.5, 9.0, 20.0)
     volcmp.add_turnover(p, 0)
     assert p["turnover"] is None and p["prev_full_turnover"] is None
+
+
+def test_full_day_estimate_scales_yesterday_and_is_withheld_early_and_after_close():
+    p = volcmp.parse(days(["1054 10 1350 3"]), SYM)             # 昨天全天 2000 × 1350 ÷ 900
+    volcmp.add_turnover(p, 1_000_000)
+    assert p["est_full"] == 3000 and p["est_full_turnover"] == 30.0
+    for rows in (["0931 10 150 1"], ["1500 10 1800 2"], ["0930 10 150 1"]):
+        q = volcmp.parse(days(rows), SYM)
+        volcmp.add_turnover(q, 1_000_000)
+        assert q["est_full"] is None and q["est_full_turnover"] is None
 
 
 @pytest.mark.parametrize("text", ["", "{}", json.dumps({"data": {SYM: {"data": [{"date": "20261204", "data": ["1054 10 9 3"]}]}}}),

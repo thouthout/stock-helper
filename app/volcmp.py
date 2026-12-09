@@ -18,6 +18,7 @@ from .quotes import QuoteError, _http_get
 UA = {"User-Agent": "Mozilla/5.0"}
 CACHE_TTL = 20.0                 # 秒：分时一分钟才多一行
 CLOSED_TTL = 600.0               # 收盘后数字不再变
+EST_FROM = "0935"                # 这个时间之前不估全天
 BAD = "分时成交量的数据格式不对，暂时比不了"
 
 _lock = threading.Lock()
@@ -54,9 +55,12 @@ def parse(text: str, sym: str) -> dict[str, Any]:
         hm, vol = t[-1]
         same = [v for h, v in y if h <= hm]
         prev_same, prev_full = (same[-1] if same else 0.0), y[-1][1]
+        # 估全天 = 昨天全天 × 今天到现在 ÷ 昨天同一时刻：只是按昨天的节奏外推，不是预测；开盘头几分钟比例不稳，不给；收盘后不用估
+        est = prev_full * vol / prev_same if prev_same > 0 and EST_FROM <= hm < "1500" else None
         return {
             "date": _ymd(date), "time": f"{hm[:2]}:{hm[2:]}", "closed": hm >= "1500", "prev_date": _ymd(pdate),
             "vol": round(vol), "prev_same": round(prev_same), "prev_full": round(prev_full),
+            "est_full": None if est is None else round(est),
             # 比昨天同一时刻多（正）还是少（负）百分之几；昨天那时还没成交就不比
             "diff_pct": round((vol / prev_same - 1) * 100, 1) if prev_same > 0 else None,
         }
@@ -66,8 +70,8 @@ def parse(text: str, sym: str) -> dict[str, Any]:
 
 def add_turnover(result: dict[str, Any], shares: float) -> None:
     """有流通股本就把三个成交量换成换手率（%）；没有（ETF 等）就只留成交量的对比。"""
-    for src, dst in (("vol", "turnover"), ("prev_same", "prev_same_turnover"), ("prev_full", "prev_full_turnover")):
-        result[dst] = round(min(result[src] * 100 / shares * 100, 100.0), 2) if shares > 0 else None
+    for src, dst in (("vol", "turnover"), ("prev_same", "prev_same_turnover"), ("prev_full", "prev_full_turnover"), ("est_full", "est_full_turnover")):
+        result[dst] = round(min(result[src] * 100 / shares * 100, 100.0), 2) if shares > 0 and result[src] is not None else None
 
 
 def _shares(code: str) -> float:

@@ -920,12 +920,13 @@ label.autochk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color
   function volCmp(){
     if(!volOk())return '';
     var d=volS.diff_pct,y=volS.prev_same_turnover;
-    return '<small class="volc">比昨日'+(volS.closed?'全天':'同刻')+(d>0?'多 ':d<0?'少 ':'持平')+(d?Math.abs(d).toFixed(Math.abs(d)<10?1:0)+'%':'')+(y!=null?'（'+y.toFixed(2)+'%）':'')+'</small>';
+    return '<small class="volc">比昨日'+(volS.closed?'全天':'同刻')+(d>0?'多 ':d<0?'少 ':'持平')+(d?Math.abs(d).toFixed(Math.abs(d)<10?1:0)+'%':'')+(y!=null?'（'+y.toFixed(2)+'%）':'')+'</small>'+
+      (volS.est_full_turnover!=null?'<small class="volc">按比例估全天 '+volS.est_full_turnover.toFixed(2)+'%</small>':'');
   }
   function volTip(){
     if(!volOk())return '';
     var v=volS,t=function(x,n){return x!=null?x.toFixed(2)+'%':wanTxt(n)+'手'};
-    return ' title="截至 '+v.time+'：今天 '+t(v.turnover,v.vol)+'；昨天（'+v.prev_date.slice(5)+'）同一时刻 '+t(v.prev_same_turnover,v.prev_same)+'，昨天全天 '+t(v.prev_full_turnover,v.prev_full)+'。按成交量算，来源：'+v.source_name+'"';
+    return ' title="截至 '+v.time+'：今天 '+t(v.turnover,v.vol)+'；昨天（'+v.prev_date.slice(5)+'）同一时刻 '+t(v.prev_same_turnover,v.prev_same)+'，昨天全天 '+t(v.prev_full_turnover,v.prev_full)+'。'+(v.est_full_turnover!=null?'估全天 '+v.est_full_turnover.toFixed(2)+'% = 昨天全天 × 今天到现在 ÷ 昨天同一时刻，只是按昨天的节奏外推，不是预测。':'')+'按成交量算，来源：'+v.source_name+'"';
   }
   function maybeVol(q){
     if(!API||!q||!q.is_today){if(volS){volS=null;renderQuote()}return}
