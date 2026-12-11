@@ -24,6 +24,8 @@
 from __future__ import annotations
 
 import json
+import os
+import logging
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -44,6 +46,8 @@ QUOTE_URL = "https://qt.gtimg.cn/q="
 QUOTE_BATCH = 60
 HIST_RATE = 5.0                  # 历史日 K 每秒最多取几只
 GIVE_UP = 15                     # 连续这么多只取不到就停（多半是被上游限了，再撞只会更糟）
+log = logging.getLogger("t0.swing")
+
 PAGE = 200
 MAX_PAGES = 30
 MAX_POOL = 800                   # 一次最多对照多少只（按成交额从大到小）
@@ -67,8 +71,9 @@ FLAT_RANGE = 0.04
 FLAT_MOVE = 0.02
 STOP_LOSS = -5.0
 
-FRESH_TRADING = 600.0            # 盘中：扫描结果用 10 分钟
-FRESH_CLOSED = 6 * 3600.0        # 收盘后：数不再变，用 6 小时
+FRESH_TRADING = 1800.0           # 盘中：每 30 分钟自动扫一次
+RETRY_GAP = 600.0                # 自动扫描失败后，过 10 分钟再试（不追着上游撞）
+TICK = 30.0                      # 后台多久看一次"该不该扫了"
 RESCAN_GAP = 60.0                # 手动重扫最快一分钟一次
 
 NAMES = {
@@ -323,7 +328,7 @@ def _fresh(result: dict[str, Any] | None, now: datetime) -> bool:
     age = time.monotonic() - result["finished"]
     if trading_now(now):
         return result["trading"] and age < FRESH_TRADING
-    return not result["trading"] and age < FRESH_CLOSED
+    return not result["trading"]                                           # 收盘后扫过一次就一直用到下次开盘
 
 
 def _worker() -> None:
@@ -340,18 +345,40 @@ def _worker() -> None:
 
 
 def get_scan(force: bool = False, now: datetime | None = None) -> dict[str, Any]:
-    """拿扫描结果。没有新鲜结果就在后台开始扫，先把旧的（或空的）连同进度一起返回，页面过几秒再来问。"""
+    """拿扫描结果：总是马上返回上一次的（或空的）连同进度。该扫了（盘中满 30 分钟、收盘后还没扫过、还没有结果）就顺手在后台开始扫。
+    平时是后台的 auto_loop 每半分钟来问一次，所以不用等有人打开页面。"""
     now = now or datetime.now(CN)
     with _lock:
         res = _state["result"]
         mono = time.monotonic()
         want = (force and mono - _state["last_start"] >= RESCAN_GAP) or not _fresh(res, now)
-        if want and not _state["running"] and not (_state["error"] and mono - _state["last_start"] < RESCAN_GAP):
+        gap = RESCAN_GAP if force else RETRY_GAP
+        if want and not _state["running"] and not (_state["error"] and mono - _state["last_start"] < gap):
             _state.update(running=True, error=None, done=0, total=0, last_start=mono)
             threading.Thread(target=_worker, daemon=True).start()
         out = {"running": _state["running"], "done": _state["done"], "total": _state["total"], "error": _state["error"]}
     out["result"] = None if res is None else {k: v for k, v in res.items() if k != "finished"}
     return out
+
+
+_auto_started = [False]
+
+
+def auto_loop() -> None:
+    while True:
+        try:
+            get_scan()
+        except Exception:
+            log.exception("短线筛选自动扫描出错")
+        time.sleep(TICK)
+
+
+def start_auto() -> None:
+    """服务启动时调一次：起后台线程，盘中每 30 分钟、收盘后一次，自动扫描。T0_SWING_AUTO=0 可以关掉（测试里关着）。"""
+    if os.environ.get("T0_SWING_AUTO") == "0" or _auto_started[0]:
+        return
+    _auto_started[0] = True
+    threading.Thread(target=auto_loop, daemon=True, name="swing-auto").start()
 
 
 def mine(items: list[dict[str, Any]], now: datetime | None = None) -> list[dict[str, Any]]:

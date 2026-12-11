@@ -17,6 +17,7 @@ ADMIN = ("root1", "root1-password-9")           # 管理员；只有测用户管
 # 必须在 import app.main 之前定好：旧白名单文件指到一个不存在的位置（不导入），默认管理员名用测试专用的
 os.environ["T0_USERS_FILE"] = str(Path(tempfile.mkdtemp(prefix="t0users-")) / "users.conf")
 os.environ["T0_ADMIN"] = ADMIN[0]
+os.environ["T0_SWING_AUTO"] = "0"                       # 测试里不起"短线筛选"的后台自动扫描（它会真的去连行情源）
 
 _hashes: dict[str, str] = {}
 

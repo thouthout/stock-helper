@@ -63,7 +63,7 @@ td .cd{display:block;font-size:12px;color:var(--ink2)}
 .dt{display:block;font-size:12px;color:var(--ink2);margin:0 0 6px}
 .empty{color:var(--ink2);padding:18px 0;text-align:center}
 .prog{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:8px 0}
-.prog i{display:block;height:100%;background:var(--accent);width:0;transition:width .4s}
+.prog i{display:block;height:100%;background:var(--accent);transform:scaleX(0);transform-origin:left center;transition:transform .4s}
 details.rules{margin:0 0 20px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 22px;box-shadow:var(--shadow)}
 details.rules summary{cursor:pointer;font-weight:650}
 details.rules dl{margin:12px 0 0;display:grid;grid-template-columns:max-content 1fr;gap:8px 14px}
@@ -152,11 +152,11 @@ details.rules p{color:var(--ink2);font-size:13px;margin:12px 0 0}
     $('rescan').disabled=!s||s.running;
     $('scanProg').hidden=!(s&&s.running);
     if(s&&s.running){
-      $('scanProg').querySelector('i').style.width=(s.total?Math.round(s.done/s.total*100):3)+'%';
+      $('scanProg').querySelector('i').style.transform='scaleX('+(s.total?Math.round(s.done/s.total*100):3)/100+')';
       $('scanProgText').textContent=s.total?'正在对照：'+s.done+' / '+s.total+' 只（每天第一次要逐只取历史日 K，为了不给数据源压力是限速的，大约两三分钟；之后再扫只要几秒）':'正在取全市场的排行……';
     }
     if(!r){t.innerHTML='<tr><td class="empty">'+(s&&s.error?esc(s.error):s&&s.running?'第一次扫描，稍等一下。':'还没有扫描结果。')+'</td></tr>';$('scanAt').textContent='';return}
-    $('scanAt').textContent='扫描于 '+r.at+(r.trading?'（盘中，量是折算的）':'（已收盘）');
+    $('scanAt').textContent='扫描于 '+r.at+(r.trading?'（盘中，量是折算的；每 30 分钟自动扫一次）':'（已收盘）');
     var pr=s.pool_rule||{};
     $('scanHint').textContent='全市场 '+r.market_total+' 只里，换手率 ≥ '+pr.min_turnover+'%、成交额 ≥ '+pr.min_amount_yi+' 亿、非 ST 的活跃股按成交额从大到小取了 '+r.pool+' 只'+(r.pool>=pr.max_pool?'（一次最多 '+pr.max_pool+' 只）':'')+'来对照'+(r.failed?'（有 '+r.failed+' 只的日 K 没取到，没算进来）':'')+'，其中 '+r.items.length+' 只符合至少一条买点条件。按成交额从大到小排。';
     var bull=$('onlyBull').checked,act=$('onlyActive').checked;
@@ -171,7 +171,7 @@ details.rules p{color:var(--ink2);font-size:13px;margin:12px 0 0}
     clearTimeout(timer);
     get('api/swing'+(force?'?rescan=1':'')).then(function(j){
       scan=j;if(j.rules)renderRules(j.rules);renderScan();
-      if(j.running)timer=setTimeout(loadScan,2500);
+      timer=setTimeout(loadScan,j.running?2500:120000);                       // 后台每 30 分钟自动扫：页面开着的话两分钟来看一眼有没有新结果
     }).catch(function(e){$('scanTable').innerHTML='<tr><td class="empty">'+esc(e.message)+'</td></tr>'});
   }
   function loadMine(){

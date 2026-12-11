@@ -77,6 +77,7 @@ async def lifespan(_: FastAPI):
     db.open_pool()
     db.migrate()
     _bootstrap_accounts()
+    swing.start_auto()
     yield
     db.close_pool()
 

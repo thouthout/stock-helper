@@ -245,8 +245,61 @@ def test_scan_runs_in_the_background_is_cached_and_rescan_is_rate_limited(monkey
     swing._state["last_start"] -= swing.RESCAN_GAP + 1
     swing.get_scan(force=True, now=closed); _wait()
     assert len(runs) == 2
+    swing.get_scan(now=datetime(2026, 12, 12, 23, 0, tzinfo=CN)); _wait()                               # 收盘后扫过：周末、第二天开盘前都不再扫
+    swing.get_scan(now=datetime(2026, 12, 14, 9, 0, tzinfo=CN)); _wait()
+    assert len(runs) == 2
     swing.get_scan(now=datetime(2026, 12, 14, 10, 0, tzinfo=CN)); _wait()                               # 开盘了：收盘后的结果不新鲜，重扫
     assert len(runs) == 3
+
+
+def test_during_trading_the_scan_repeats_every_30_minutes_and_once_more_after_close(monkeypatch):
+    runs = []
+
+    def fake_run(now=None):
+        runs.append(1)
+        return {"at": "x", "trading": True, "market_total": 1, "pool": 1, "items": [], "counts": {}, "finished": time.monotonic()}
+
+    monkeypatch.setattr(swing, "run_scan", fake_run)
+    mid = datetime(2026, 12, 14, 10, 0, tzinfo=CN)
+    swing.get_scan(now=mid); _wait()
+    swing.get_scan(now=mid); _wait()
+    assert len(runs) == 1                                                                              # 30 分钟内：直接给上次的
+    swing._state["result"]["finished"] -= 29 * 60
+    swing.get_scan(now=mid); _wait()
+    assert len(runs) == 1
+    swing._state["result"]["finished"] -= 2 * 60
+    swing.get_scan(now=mid); _wait()
+    assert len(runs) == 2                                                                              # 满 30 分钟：重扫
+    swing.get_scan(now=datetime(2026, 12, 14, 15, 10, tzinfo=CN)); _wait()
+    assert len(runs) == 3                                                                              # 收盘后补一次，拿到收盘的数
+
+
+def test_auto_scan_backs_off_for_ten_minutes_after_a_failure_and_can_be_switched_off(monkeypatch):
+    runs = []
+
+    def boom(now=None):
+        runs.append(1)
+        raise QuoteError("上游不给")
+
+    monkeypatch.setattr(swing, "run_scan", boom)
+    mid = datetime(2026, 12, 14, 10, 0, tzinfo=CN)
+    swing.get_scan(now=mid); _wait()
+    swing._state["last_start"] -= 5 * 60
+    swing.get_scan(now=mid); _wait()
+    assert len(runs) == 1                                                                              # 失败后 10 分钟内自动的不再撞
+    swing.get_scan(force=True, now=mid); _wait()
+    assert len(runs) == 2                                                                              # 手动点的可以（过了一分钟）
+    swing._state["last_start"] -= 11 * 60
+    swing.get_scan(now=mid); _wait()
+    assert len(runs) == 3
+
+    started = []
+    monkeypatch.setattr(swing.threading, "Thread", lambda **k: started.append(k) or type("T", (), {"start": lambda self: None})())
+    swing.start_auto()
+    assert not started                                                                                 # 测试环境里 T0_SWING_AUTO=0：不起后台线程
+    monkeypatch.setenv("T0_SWING_AUTO", "1"); monkeypatch.setattr(swing, "_auto_started", [False])
+    swing.start_auto(); swing.start_auto()
+    assert len(started) == 1 and started[0]["target"] is swing.auto_loop                               # 只起一个
 
 
 def test_a_failed_scan_reports_the_error_and_keeps_the_old_result(monkeypatch):
