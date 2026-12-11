@@ -81,6 +81,13 @@ NAMES = {
     "stall": "放量滞涨 / 长上影", "below_ma5": "跌破 5 日线", "flat": "横盘无量", "stop": "到了固定止损线",
 }
 BUY = ("breakout", "retest", "pullback")
+# 离场信号的力度：文章对每一条的用词轻重不一样，原话照抄。只是文章的说法，亮了该不该走由用户自己定
+FORCE = {
+    "stop": "力度最硬，文章原话“无条件离场”",
+    "stall": "止盈离场，文章原话“主力在借机派发”",
+    "below_ma5": "离场避险，文章原话“先出来避险”",
+    "flat": "力度最轻，是效率问题不是风险，文章原话“换股或先空仓观望”",
+}
 
 _lock = threading.Lock()
 _state: dict[str, Any] = {"running": False, "result": None, "done": 0, "total": 0, "error": None, "last_start": 0.0}
@@ -172,6 +179,8 @@ def analyze(bars: list[dict[str, Any]], frac: float | None = 1.0, turnover: floa
             sig.append({"key": "stop", "detail": f"成本 {cost:.2f}，现在亏 {abs(pnl):.1f}%，到了文章说的 5%~7% 止损线"})
     for s in sig:
         s["name"], s["side"] = NAMES[s["key"]], "buy" if s["key"] in BUY else "sell"
+        if s["key"] in FORCE:
+            s["force"] = FORCE[s["key"]]
     bull = ma5 > ma10 > ma20 and ma5 > ma5y
     active = turnover is not None and ACTIVE[0] <= turnover <= ACTIVE[1]
     part = "（盘中，到现在为止）" if frac != 1.0 else ""
@@ -185,7 +194,7 @@ def analyze(bars: list[dict[str, Any]], frac: float | None = 1.0, turnover: floa
         {"key": "active", "name": "换手率 5%~15%", "ok": active,
          "detail": "换手率取不到" if turnover is None else f"换手率 {turnover:.1f}%{part}"},
         {"key": "no_exit", "name": "没有离场信号", "ok": not exits and c[i] >= ma5,
-         "detail": "、".join(exits) if exits else ("收盘在 5 日线下方" if c[i] < ma5 else "没有放量滞涨，也没跌破 5 日线")},
+         "detail": "；".join(f"{s['name']}（{s['force']}）" for s in sig if s["key"] in ("stall", "below_ma5")) if exits else ("收盘在 5 日线下方" if c[i] < ma5 else "没有放量滞涨，也没跌破 5 日线")},
     ]
     return {
         "checks": checks, "checks_ok": sum(1 for k in checks if k["ok"]), "all_ok": all(k["ok"] for k in checks),

@@ -59,6 +59,7 @@ td .cd{display:block;font-size:12px;color:var(--ink2)}
 .tag.buy{background:var(--accent-bg);color:var(--accent)}
 .tag.sell{background:var(--warn-bg);color:var(--warn)}
 .tag.info{background:var(--note-bg);color:var(--note)}
+.fc{color:var(--up);font-weight:600}
 .tag.full{background:var(--accent);color:#fff}
 .tag.off{background:none;border:1px solid var(--line);color:var(--ink2);font-weight:400}
 .dt{display:block;font-size:12px;color:var(--ink2);margin:0 0 6px}
@@ -128,7 +129,7 @@ details.rules p{color:var(--ink2);font-size:13px;margin:12px 0 0}
     var h=x.signals.map(function(s){return '<span class="tag '+s.side+'">'+esc(s.name)+'</span>'}).join('');
     return h;
   }
-  function details(x){return x.signals.map(function(s){return '<span class="dt">'+esc(s.name)+'：'+esc(s.detail)+'</span>'}).join('')}
+  function details(x){return x.signals.map(function(s){return '<span class="dt">'+esc(s.name)+'：'+esc(s.detail)+(s.force?'<span class="fc">　力度：'+esc(s.force)+'</span>':'')+'</span>'}).join('')}
   function state(x){
     return '<span class="tag '+(x.bull?'info':'off')+'" title="5 日线在 10 日线上、10 日线在 20 日线上，且 5 日线向上">'+(x.bull?'均线多头':'均线未多头')+'</span>'+
       (x.turnover!=null?'<span class="tag '+(x.active?'info':'off')+'" title="文章说活跃短线股的换手率一般在 5%~15%">换手 '+x.turnover.toFixed(1)+'%</span>':'');

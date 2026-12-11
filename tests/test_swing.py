@@ -98,6 +98,9 @@ def test_exit_signals_stall_below_ma5_flat_and_stop_loss():
 
     held = swing.analyze(flat(), cost=10.6)
     assert held["pnl_pct"] == -5.66 and "stop" in keys(held)
+    force = {x["key"]: x.get("force") for x in held["signals"]}
+    assert "无条件离场" in force["stop"] and set(swing.FORCE) == {"stop", "stall", "below_ma5", "flat"}       # 离场信号带上文章的力度用词
+    assert all("force" not in x for x in swing.analyze(flat())["signals"] if x["side"] == "buy")
     assert "stop" not in keys(swing.analyze(flat(), cost=10.4)) and swing.analyze(flat())["pnl_pct"] is None
 
 
