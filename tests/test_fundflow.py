@@ -210,8 +210,8 @@ def test_market_flow_only_adds_minutes_both_markets_have_and_tolerates_the_small
     m = fundflow.get_market_flow()
     assert m["time"] == m["points"][-1]["t"] < "15:00" and not m["closed"] and m["main_in"] is None
     f = ROWS[-1].split(",")
-    off = ",".join([f[0], str(float(f[1]) + 11_800_000)] + f[2:])                           # 指数的分钟数据里主力比「超大单 + 大单」多出一千多万：大盘放行，个股照旧拒绝
-    assert fundflow.parse(body(rows=[off], code="000001", sym="sh000001"), "000001", fundflow.MARKET_SLACK)["main_net"] == round(float(f[1]) + 11_800_000)
+    off = ",".join([f[0], str(float(f[1]) + 270_000_000)] + f[2:])                           # 指数的分钟数据里主力比「超大单 + 大单」多出两亿多：大盘放行，个股照旧拒绝
+    assert fundflow.parse(body(rows=[off], code="000001", sym="sh000001"), "000001", fundflow.MARKET_SLACK)["main_net"] == round(float(f[1]) + 270_000_000)
     with pytest.raises(QuoteError):
         fundflow.parse(body(rows=[off]), "300364")
 

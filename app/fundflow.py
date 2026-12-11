@@ -148,7 +148,7 @@ def add_changes(result: dict[str, Any], code: str) -> None:
             d["chg"] = round(chg[d["date"]], 2)
 
 
-MARKET_SLACK = 1e8                # 指数的分钟数据里，主力和「超大单 + 大单」会差一个固定的零头（实测 0.12 亿，相对上百亿可以不计）；差到 1 亿以上才算格式变了
+MARKET_SLACK = 1e9                # 指数的分钟数据里，主力和「超大单 + 大单」会差一个当天固定的数（实测 0.12 亿 ~ 2.7 亿，每天不一样，最新一分钟又对得上），相对上百亿不影响看方向；差到 10 亿以上才算格式变了
 MARKET = (("sh", "000001"), ("sz", "399001"))        # 上证指数 + 深证成指 = 沪深两市（和大盘成交额同一个口径，不含北交所）
 
 
@@ -166,7 +166,7 @@ def combine(parts: list[dict[str, Any]]) -> dict[str, Any]:
     by_d = [{x["date"]: x["main"] for x in p["days"][:-1]} for p in parts]
     days = [{"date": d, "main": sum(m[d] for m in by_d), "price": None} for d in sorted(set.intersection(*(set(m) for m in by_d)))]
     out = {"code": "market", "name": "沪深两市", "date": a["date"], "time": last["t"], "closed": last["t"] >= "15:00",
-           "main_net": last["main"], "retail_net": last["medium"] + last["small"], "main_is": a["main_is"], "retail_is": "中单 + 小单",
+           "main_net": last["main"], "retail_net": -last["main"],          # 上游的散户净额就是主力净额的相反数（每笔成交有买就有卖） "main_is": a["main_is"], "retail_is": "中单 + 小单",
            "tiers": [{"name": n, "net": last[k]} for n, k in (("超大单", "super"), ("大单", "large"), ("中单", "medium"), ("小单", "small"))],
            "points": pts, "days": days + [{"date": a["date"], "main": last["main"], "price": None}],
            "source": "tencent", "source_name": SOURCE_NAME, "stale": False}
