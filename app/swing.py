@@ -28,6 +28,7 @@ import os
 import logging
 import threading
 import time
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from typing import Any
@@ -72,6 +73,7 @@ FLAT_MOVE = 0.02
 STOP_LOSS = -5.0
 
 FRESH_TRADING = 1800.0           # 盘中：每 30 分钟自动扫一次
+SCAN_FROM, SCAN_TO = 9 * 60 + 40, 15 * 60 + 5      # 盘中自动扫描的时段。开盘头 10 分钟不比量、扫了也是空的，所以从 9:40 起；15:05 以后扫的那次算收盘结果
 RETRY_GAP = 600.0                # 自动扫描失败后，过 10 分钟再试（不追着上游撞）
 TICK = 30.0                      # 后台多久看一次"该不该扫了"
 RESCAN_GAP = 60.0                # 手动重扫最快一分钟一次
@@ -342,24 +344,80 @@ def run_scan(now: datetime | None = None) -> dict[str, Any]:
     if streak[0] >= GIVE_UP and not hits:
         raise QuoteError("上游暂时不给日 K 线，这次没扫成，过一会儿再试")
     hits.sort(key=lambda x: -x["amount_yi"])
-    return {"at": now.strftime("%Y-%m-%d %H:%M"), "trading": trading_now(now), "market_total": total, "pool": len(pool), "failed": failed[0],
+    dates = [b["t"] for b in today_bars.values()]
+    data_date = max(set(dates), key=dates.count) if dates else ""          # 行情是哪天的（节假日、周末扫到的是上一个交易日）
+    today = now.date().isoformat()
+    return {"at": now.strftime("%Y-%m-%d %H:%M"), "day": today, "data_date": data_date,
+            "trading": in_session(now) and data_date == today, "market_total": total, "pool": len(pool), "failed": failed[0],
             "items": hits, "all_ok": sum(1 for x in hits if x["all_ok"]),
             "counts": {k: sum(1 for x in hits if any(s["key"] == k for s in x["signals"])) for k in BUY},
-            "finished": time.monotonic()}
+            "finished": time.time()}
+
+
+def in_session(now: datetime) -> bool:
+    return now.weekday() < 5 and SCAN_FROM <= now.hour * 60 + now.minute < SCAN_TO
 
 
 def _fresh(result: dict[str, Any] | None, now: datetime) -> bool:
+    """上一次的结果还能不能接着用（能用就不扫）：
+      盘中（9:40~15:05）：今天扫的、不到 30 分钟；或者今天扫过、发现今天根本没开市（节假日）；
+      收盘后：今天收盘后扫过一次就行；
+      其余时间（晚上、周末、第二天 9:40 以前）：有结果就一直用，不扫。"""
     if not result:
         return False
-    age = time.monotonic() - result["finished"]
-    if trading_now(now):
-        return result["trading"] and age < FRESH_TRADING
-    return not result["trading"]                                           # 收盘后扫过一次就一直用到下次开盘
+    today = now.date().isoformat()
+    same_day = result.get("day") == today
+    if in_session(now):
+        if same_day and result.get("data_date") != today:
+            return True
+        return same_day and bool(result["trading"]) and time.time() - result["finished"] < FRESH_TRADING
+    if now.weekday() < 5 and now.hour * 60 + now.minute >= SCAN_TO:
+        return same_day and not result["trading"]
+    return True
 
 
-def _worker() -> None:
+def cache_path() -> Path | None:
+    """扫描结果和当天取过的历史日 K 存在这个文件里，服务重启（比如部署）后接着用，不用重扫。T0_SWING_CACHE 设成空就不存。"""
+    p = os.environ.get("T0_SWING_CACHE")
+    if p == "":
+        return None
+    return Path(p) if p else Path(__file__).resolve().parents[1] / ".cache" / "swing.json"
+
+
+def save_cache() -> None:
+    p = cache_path()
+    if not p:
+        return
     try:
-        result, err = run_scan(), None
+        with _lock:
+            data = {"result": _state["result"], "hist": {k: [v[0], v[1]] for k, v in _hist.items()}}
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), "utf-8")
+        os.replace(tmp, p)
+    except Exception:
+        log.exception("短线筛选的结果没存下来")
+
+
+def load_cache() -> None:
+    p = cache_path()
+    if not p or not p.exists():
+        return
+    try:
+        data = json.loads(p.read_text("utf-8"))
+        res = data.get("result")
+        with _lock:
+            if isinstance(res, dict) and "items" in res and "finished" in res and _state["result"] is None:
+                _state["result"] = res
+            for k, v in (data.get("hist") or {}).items():
+                _hist.setdefault(k, (v[0], v[1]))
+    except Exception:
+        log.exception("短线筛选的缓存文件读不了，当作没有")
+
+
+def _worker(now: datetime | None = None) -> None:
+    try:
+        result, err = run_scan(now), None
     except QuoteError as e:
         result, err = None, str(e)
     except Exception:
@@ -368,11 +426,15 @@ def _worker() -> None:
         if result:
             _state["result"] = result
         _state["error"], _state["running"] = err, False
+    if result:
+        save_cache()
 
 
 def get_scan(force: bool = False, now: datetime | None = None) -> dict[str, Any]:
-    """拿扫描结果：总是马上返回上一次的（或空的）连同进度。该扫了（盘中满 30 分钟、收盘后还没扫过、还没有结果）就顺手在后台开始扫。
+    """拿扫描结果：总是马上返回上一次的（或空的）连同进度，打开页面不会因此重扫。
+    只有三种情况会在后台开始扫：手动点了重新扫描；盘中满 30 分钟 / 收盘后还没扫过（见 _fresh）；一个结果都还没有。
     平时是后台的 auto_loop 每半分钟来问一次，所以不用等有人打开页面。"""
+    given = now
     now = now or datetime.now(CN)
     with _lock:
         res = _state["result"]
@@ -381,7 +443,7 @@ def get_scan(force: bool = False, now: datetime | None = None) -> dict[str, Any]
         gap = RESCAN_GAP if force else RETRY_GAP
         if want and not _state["running"] and not (_state["error"] and mono - _state["last_start"] < gap):
             _state.update(running=True, error=None, done=0, total=0, last_start=mono)
-            threading.Thread(target=_worker, daemon=True).start()
+            threading.Thread(target=_worker, args=(given,), daemon=True).start()
         out = {"running": _state["running"], "done": _state["done"], "total": _state["total"], "error": _state["error"]}
     out["result"] = None if res is None else {k: v for k, v in res.items() if k != "finished"}
     return out
@@ -400,7 +462,9 @@ def auto_loop() -> None:
 
 
 def start_auto() -> None:
-    """服务启动时调一次：起后台线程，盘中每 30 分钟、收盘后一次，自动扫描。T0_SWING_AUTO=0 可以关掉（测试里关着）。"""
+    """服务启动时调一次：先把上次存下来的结果读回来，再起后台线程（盘中每 30 分钟、收盘后一次自动扫描）。
+    T0_SWING_AUTO=0 可以关掉后台线程（测试里关着）。"""
+    load_cache()
     if os.environ.get("T0_SWING_AUTO") == "0" or _auto_started[0]:
         return
     _auto_started[0] = True

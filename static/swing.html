@@ -166,7 +166,7 @@ details.rules p{color:var(--ink2);font-size:13px;margin:12px 0 0}
       $('scanProgText').textContent=s.total?'正在对照：'+s.done+' / '+s.total+' 只（每天第一次要逐只取历史日 K，为了不给数据源压力是限速的，大约两三分钟；之后再扫只要几秒）':'正在取全市场的排行……';
     }
     if(!r){t.innerHTML='<tr><td class="empty">'+(s&&s.error?esc(s.error):s&&s.running?'第一次扫描，稍等一下。':'还没有扫描结果。')+'</td></tr>';$('scanAt').textContent='';return}
-    $('scanAt').textContent='扫描于 '+r.at+(r.trading?'（盘中，量是折算的；每 30 分钟自动扫一次）':'（已收盘）');
+    $('scanAt').textContent='扫描于 '+r.at+(r.trading?'（盘中，量是折算的；每 30 分钟自动扫一次）':'（'+(r.data_date&&r.data_date!==r.day?'行情是 '+r.data_date+' 的':'已收盘')+'，下次开盘后 9:40 再扫）');
     var pr=s.pool_rule||{};
     $('scanHint').textContent='全市场 '+r.market_total+' 只里，换手率 ≥ '+pr.min_turnover+'%、成交额 ≥ '+pr.min_amount_yi+' 亿、非 ST 的活跃股按成交额从大到小取了 '+r.pool+' 只'+(r.pool>=pr.max_pool?'（一次最多 '+pr.max_pool+' 只）':'')+'来对照'+(r.failed?'（有 '+r.failed+' 只的日 K 没取到，没算进来）':'')+'，其中 '+r.items.length+' 只符合至少一条买点条件，'+(r.all_ok!=null?r.all_ok+' 只把文章的四条进场前提都对上了':'')+'。按成交额从大到小排。板块有没有龙头带动、大盘情绪、分时承接这几条文章也强调了，这里没算，要自己看；文章还说避开开盘头 15 分钟，缩量回踩最好等 14:30 以后确认。';
     var bull=$('onlyBull').checked,act=$('onlyActive').checked,full=$('onlyFull').checked;

@@ -257,7 +257,8 @@ def test_scan_runs_in_the_background_is_cached_and_rescan_is_rate_limited(monkey
 
     def fake_run(now=None):
         runs.append(1)
-        return {"at": "x", "trading": False, "market_total": 1, "pool": 1, "items": [], "counts": {}, "finished": time.monotonic()}
+        day = now.date().isoformat()
+        return {"at": "x", "day": day, "data_date": day, "trading": swing.in_session(now), "market_total": 1, "pool": 1, "items": [], "counts": {}, "finished": time.time()}
 
     monkeypatch.setattr(swing, "run_scan", fake_run)
     closed = datetime(2026, 12, 11, 16, 0, tzinfo=CN)
@@ -283,8 +284,10 @@ def test_during_trading_the_scan_repeats_every_30_minutes_and_once_more_after_cl
 
     def fake_run(now=None):
         runs.append(1)
-        return {"at": "x", "trading": True, "market_total": 1, "pool": 1, "items": [], "counts": {}, "finished": time.monotonic()}
+        day = now.date().isoformat()
+        return {"at": "x", "day": day, "data_date": holiday or day, "trading": swing.in_session(now) and not holiday, "market_total": 1, "pool": 1, "items": [], "counts": {}, "finished": time.time()}
 
+    holiday = ""
     monkeypatch.setattr(swing, "run_scan", fake_run)
     mid = datetime(2026, 12, 14, 10, 0, tzinfo=CN)
     swing.get_scan(now=mid); _wait()
@@ -298,6 +301,58 @@ def test_during_trading_the_scan_repeats_every_30_minutes_and_once_more_after_cl
     assert len(runs) == 2                                                                              # 满 30 分钟：重扫
     swing.get_scan(now=datetime(2026, 12, 14, 15, 10, tzinfo=CN)); _wait()
     assert len(runs) == 3                                                                              # 收盘后补一次，拿到收盘的数
+    for t in (datetime(2026, 12, 14, 15, 30, tzinfo=CN), datetime(2026, 12, 14, 23, 0, tzinfo=CN), datetime(2026, 12, 15, 9, 39, tzinfo=CN)):
+        swing._state["result"]["finished"] -= 3600
+        swing.get_scan(now=t); _wait()
+    assert len(runs) == 3                                                                              # 之后一直用收盘那次：当晚、第二天 9:40 以前都不扫
+    swing.get_scan(now=datetime(2026, 12, 15, 9, 40, tzinfo=CN)); _wait()
+    assert len(runs) == 4                                                                              # 第二天 9:40：开盘头 10 分钟过了，开始扫
+
+    holiday = "2026-12-15"                                                                             # 节假日：扫一次发现行情不是今天的，当天就不再扫
+    swing.get_scan(now=datetime(2026, 12, 16, 9, 45, tzinfo=CN)); _wait()
+    assert len(runs) == 5 and not swing._state["result"]["trading"]
+    for t in (datetime(2026, 12, 16, 10, 30, tzinfo=CN), datetime(2026, 12, 16, 14, 0, tzinfo=CN), datetime(2026, 12, 16, 16, 0, tzinfo=CN)):
+        swing._state["result"]["finished"] -= 3600
+        swing.get_scan(now=t); _wait()
+    assert len(runs) == 5
+
+
+def test_results_survive_a_restart_through_the_cache_file(monkeypatch, tmp_path):
+    f = tmp_path / "c" / "swing.json"
+    monkeypatch.setenv("T0_SWING_CACHE", str(f))
+    runs = []
+
+    def fake_run(now=None):
+        runs.append(1)
+        day = now.date().isoformat()
+        swing._hist["sz300364"] = (day, [bar(1, 10, 10, 10, 10)])
+        return {"at": "x", "day": day, "data_date": day, "trading": False, "market_total": 1, "pool": 1, "items": [{"code": "300364"}], "counts": {}, "finished": time.time()}
+
+    monkeypatch.setattr(swing, "run_scan", fake_run)
+    closed = datetime(2026, 12, 11, 16, 0, tzinfo=CN)
+    swing.get_scan(now=closed); _wait()
+    for _ in range(100):
+        if f.exists():
+            break
+        time.sleep(0.02)
+    assert f.exists() and not f.with_suffix(".tmp").exists()
+
+    swing._state.update(result=None); swing._hist.clear()                                              # 模拟重启：内存里什么都没了
+    monkeypatch.setattr(swing.threading, "Thread", lambda **k: type("T", (), {"start": lambda self: None})())
+    swing.start_auto()                                                                                 # 启动时读回来
+    monkeypatch.undo()
+    monkeypatch.setattr(swing, "run_scan", fake_run)
+    again = swing.get_scan(now=closed); _wait()
+    assert again["result"]["items"] == [{"code": "300364"}] and not again["running"] and len(runs) == 1   # 不重扫
+    assert swing._hist["sz300364"][0] == "2026-12-11" and swing._hist["sz300364"][1][0]["c"] == 10
+
+    f.write_text("{坏的", "utf-8")                                                                     # 文件坏了：当作没有，不报错
+    swing._state.update(result=None)
+    monkeypatch.setenv("T0_SWING_CACHE", str(f))
+    swing.load_cache()
+    assert swing._state["result"] is None
+    monkeypatch.setenv("T0_SWING_CACHE", "")
+    assert swing.cache_path() is None
 
 
 def test_auto_scan_backs_off_for_ten_minutes_after_a_failure_and_can_be_switched_off(monkeypatch):
