@@ -110,6 +110,28 @@ def test_state_tags_and_too_few_bars():
     assert swing.analyze(flat(29)) is None
 
 
+def test_checklist_of_the_articles_entry_prerequisites():
+    """文章对进场提的四条前提逐条核对；齐不齐只是对照结果。"""
+    up = [bar(i, 10 + 0.1 * i, 10.1 + 0.1 * i, 9.95 + 0.1 * i, 10 + 0.1 * i) for i in range(40)]
+    a = swing.analyze(up, turnover=8.0)
+    ck = {k["key"]: k["ok"] for k in a["checks"]}
+    assert ck == {"pattern": False, "trend": True, "active": True, "no_exit": True}        # 趋势、换手都对，但没出现买点形态
+    assert a["checks_ok"] == 3 and not a["all_ok"]
+
+    brk = up[:-1] + [bar(39, 13.9, 14.6, 13.85, 14.5, 3000)]                                 # 最后一天放量站上前 20 日最高
+    b = swing.analyze(brk, turnover=8.0)
+    assert "breakout" in keys(b) and b["all_ok"] and b["checks_ok"] == 4
+    assert [k["detail"] for k in b["checks"] if k["key"] == "pattern"] == ["放量突破"]
+    assert not swing.analyze(brk, turnover=30.0)["all_ok"]                                   # 换手率出了 5%~15%
+    none = swing.analyze(brk)
+    assert not none["all_ok"] and [k["detail"] for k in none["checks"] if k["key"] == "active"] == ["换手率取不到"]
+    mid = swing.analyze(brk, frac=0.5, turnover=8.0)
+    assert "盘中" in [k["detail"] for k in mid["checks"] if k["key"] == "active"][0]
+
+    f = swing.analyze(flat(), turnover=8.0)
+    assert not f["all_ok"] and not {k["key"]: k["ok"] for k in f["checks"]}["trend"]
+
+
 def test_day_fraction_follows_the_trading_clock():
     at = lambda h, m: datetime(2026, 12, 11, h, m, tzinfo=CN)
     assert swing.day_fraction(at(10, 30), "2026-12-11") == 0.25 and swing.day_fraction(at(12, 0), "2026-12-11") == 0.5
@@ -185,6 +207,7 @@ def test_scan_reports_only_buy_side_hits_and_skips_stocks_that_fail_to_load(monk
     assert (r["market_total"], r["pool"], r["trading"], r["at"]) == (5583, 3, False, "2026-12-11 15:30")     # 没开盘的那只不进对照
     assert r["failed"] == 1                                                                           # 历史日 K 取不到的那只：跳过，并且记数
     assert [x["code"] for x in r["items"]] == ["300364"] and r["counts"] == {"breakout": 1, "retest": 0, "pullback": 0}
+    assert r["all_ok"] == sum(1 for x in r["items"] if x["all_ok"]) and len(r["items"][0]["checks"]) == 4
     x = r["items"][0]
     assert x["name"] == "中文在线" and x["amount_yi"] == 9.8 and x["turnover"] == 6.4 and x["active"] and keys(x) == ["breakout"]
     assert x["date"] == "2026-12-11" and x["price"] == 10.8

@@ -172,13 +172,29 @@ def analyze(bars: list[dict[str, Any]], frac: float | None = 1.0, turnover: floa
             sig.append({"key": "stop", "detail": f"成本 {cost:.2f}，现在亏 {abs(pnl):.1f}%，到了文章说的 5%~7% 止损线"})
     for s in sig:
         s["name"], s["side"] = NAMES[s["key"]], "buy" if s["key"] in BUY else "sell"
+    bull = ma5 > ma10 > ma20 and ma5 > ma5y
+    active = turnover is not None and ACTIVE[0] <= turnover <= ACTIVE[1]
+    part = "（盘中，到现在为止）" if frac != 1.0 else ""
+    exits = [s["name"] for s in sig if s["key"] in ("stall", "below_ma5")]
+    # 文章对"进场"提的几条前提，逐条核对。只是把文章的话对一遍，齐不齐都不是买卖结论
+    checks = [
+        {"key": "pattern", "name": "出现买点形态", "ok": any(s["side"] == "buy" for s in sig),
+         "detail": "、".join(s["name"] for s in sig if s["side"] == "buy") or "三种买点形态都没出现"},
+        {"key": "trend", "name": "均线多头排列", "ok": bull,
+         "detail": "5 日线在 10 日线上方且向上" if bull else "文章：均线多头排列才适合做多，向下压制时尽量不碰"},
+        {"key": "active", "name": "换手率 5%~15%", "ok": active,
+         "detail": "换手率取不到" if turnover is None else f"换手率 {turnover:.1f}%{part}"},
+        {"key": "no_exit", "name": "没有离场信号", "ok": not exits and c[i] >= ma5,
+         "detail": "、".join(exits) if exits else ("收盘在 5 日线下方" if c[i] < ma5 else "没有放量滞涨，也没跌破 5 日线")},
+    ]
     return {
+        "checks": checks, "checks_ok": sum(1 for k in checks if k["ok"]), "all_ok": all(k["ok"] for k in checks),
         "date": bars[i]["t"], "price": round(c[i], 3), "pct": round((c[i] / c[i - 1] - 1) * 100, 2),
         "ma5": round(ma5, 3), "ma10": round(ma10, 3), "ma20": round(ma20, 3),
-        "bull": ma5 > ma10 > ma20 and ma5 > ma5y,                           # 均线多头排列：5 日线在 10 日线上、10 日线在 20 日线上，且 5 日线向上
+        "bull": bull,                           # 均线多头排列：5 日线在 10 日线上、10 日线在 20 日线上，且 5 日线向上
         "above_ma5": c[i] >= ma5,
         "vol_ratio": None if ev is None else round(ev / avg5, 2),            # 今天的量（盘中折算）÷ 前 5 日均量
-        "turnover": turnover, "active": turnover is not None and ACTIVE[0] <= turnover <= ACTIVE[1],
+        "turnover": turnover, "active": active,
         "pnl_pct": pnl, "signals": sig,
     }
 
@@ -318,7 +334,8 @@ def run_scan(now: datetime | None = None) -> dict[str, Any]:
         raise QuoteError("上游暂时不给日 K 线，这次没扫成，过一会儿再试")
     hits.sort(key=lambda x: -x["amount_yi"])
     return {"at": now.strftime("%Y-%m-%d %H:%M"), "trading": trading_now(now), "market_total": total, "pool": len(pool), "failed": failed[0],
-            "items": hits, "counts": {k: sum(1 for x in hits if any(s["key"] == k for s in x["signals"])) for k in BUY},
+            "items": hits, "all_ok": sum(1 for x in hits if x["all_ok"]),
+            "counts": {k: sum(1 for x in hits if any(s["key"] == k for s in x["signals"])) for k in BUY},
             "finished": time.monotonic()}
 
 
