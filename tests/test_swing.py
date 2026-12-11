@@ -1,7 +1,7 @@
 """短线筛选：每条规则的判定、盘中折算、排行解析、后台扫描和缓存、接口、页面。上游全部打桩，不访问网络。"""
 import json
 import time
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
 import pytest
 
@@ -30,7 +30,7 @@ def swing_state():          # 不能叫 clean：会盖掉 conftest 里同名的�
     from app import main
 
     swing._state.update(running=False, result=None, done=0, total=0, error=None, last_start=0.0)
-    swing._hist.clear(); swing._next_at[0] = 0.0
+    swing._hist.clear(); swing._url_fail.clear(); swing._next_at[0] = 0.0
     main._quote_hits.clear()
     yield
     for _ in range(100):                      # 等后台线程收尾，别串到下一个测试
@@ -172,27 +172,35 @@ def kline_text(sym, bars):
     return json.dumps({"code": 0, "data": {sym: {"qfqday": [[b["t"], str(b["o"]), str(b["c"]), str(b["h"]), str(b["l"]), str(b["v"])] for b in bars]}}})
 
 
-def qt(sym, b, ts="20261211150003"):
+def qt(sym, b, ts="20261211150003", pc=10.0):
     f = [""] * 40
-    f[3], f[5], f[6], f[30], f[33], f[34] = str(b["c"]), str(b["o"]), str(b["v"]), ts, str(b["h"]), str(b["l"])
+    f[3], f[4], f[5], f[6], f[30], f[33], f[34] = str(b["c"]), str(pc), str(b["o"]), str(b["v"]), ts, str(b["h"]), str(b["l"])
     return 'v_%s="%s";\n' % (sym, "~".join(f))
 
 
 def test_todays_bar_comes_from_batch_quotes_and_unopened_stocks_are_dropped():
     b = bar(40, 10.1, 10.9, 10.0, 10.8, 2000)
     got = swing.parse_today(qt("sz300364", b) + qt("sh600000", dict(b, o=0)) + 'v_bad="1~2";\n' + "junk")
-    assert got == {"sz300364": {"t": "2026-12-11", "o": 10.1, "h": 10.9, "l": 10.0, "c": 10.8, "v": 2000.0}}
+    assert got == {"sz300364": {"t": "2026-12-11", "o": 10.1, "h": 10.9, "l": 10.0, "c": 10.8, "v": 2000.0, "pc": 10.0}}
 
 
-def _scan_fake(calls, hist_fail=()):
+def _scan_fake(calls, hist_fail=(), day=None):
+    """day = {"ts": 行情时间, "pc": {sym: 昨收}}：换一天的行情。"""
     today_hit, quiet = bar(40, 10.1, 10.9, 10.0, 10.8, 2000), bar(40, 10, 10.2, 9.8, 10)
-    old = [dict(b, t="2026-11-%02d" % (b_i % 28 + 1) if b_i >= 12 else "2026-10-%02d" % (b_i + 1)) for b_i, b in enumerate(flat(40))]
+    days, d = [], date(2026, 12, 10)
+    while len(days) < 40:                                                                             # 到 12-10 为止的 40 个工作日
+        if d.weekday() < 5:
+            days.append(d.isoformat())
+        d -= timedelta(days=1)
+    old = [dict(b, t=t) for b, t in zip(flat(40), reversed(days))]
 
     def fake(url, headers, enc):
         calls.append(url)
         if "getBoardRankList" in url:
             return rank([("sz300364", "中文在线", 6.4, 98000, ""), ("sh600519", "安静的", 3, 50000, ""), ("sh600000", "取不到", 3, 40000, ""), ("sh600001", "没开盘", 3, 30000, "")])
         if "qt.gtimg.cn" in url:
+            if day:
+                return "".join(qt(sym, quiet, day["ts"], pc) for sym, pc in day["pc"].items())
             return qt("sz300364", today_hit) + qt("sh600519", quiet) + qt("sh600000", quiet) + qt("sh600001", dict(quiet, o=0))
         for sym in ("sz300364", "sh600519"):
             if sym in url and sym not in hist_fail:
@@ -216,13 +224,39 @@ def test_scan_reports_only_buy_side_hits_and_skips_stocks_that_fail_to_load(monk
     assert x["date"] == "2026-12-11" and x["price"] == 10.8
     assert not any("web.ifzq.gtimg.cn" in u for u in calls)                                           # 不碰页面上日 K 用的那个地址
 
-    hist_calls = len([u for u in calls if "fqkline" in u])
+    def hist_calls(sym=""):
+        return len([u for u in calls if "fqkline" in u and sym in u])
+
+    assert hist_calls("sz300364") == 1 and hist_calls("sh600519") == 1
+    assert swing._hist["sz300364"][1][-1] == {"t": "2026-12-11", "o": 10.1, "h": 10.9, "l": 10.0, "c": 10.8, "v": 2000.0}   # 收盘后：当天那根接到了存着的历史后面
     calls.clear()
-    swing.run_scan(now)                                                                               # 同一天再扫：取到过的历史不再取
-    assert len([u for u in calls if "fqkline" in u and ("sz300364" in u or "sh600519" in u)]) == 0 and hist_calls >= 2
-    calls.clear()
-    swing.run_scan(datetime(2026, 12, 14, 10, 0, tzinfo=CN))                                           # 换了一天：重新取
-    assert len([u for u in calls if "fqkline" in u and "sz300364" in u]) == 1
+    swing.run_scan(now)                                                                               # 再扫：取到过的历史不再取
+    assert hist_calls("sz300364") == 0 and hist_calls("sh600519") == 0
+
+    calls.clear()                                                                                     # 下个交易日（隔着周末）：昨收对得上存着的最后一根，还是不用取
+    monkeypatch.setattr(swing, "_http_get", _scan_fake(calls, day={"ts": "20261214100000", "pc": {"sz300364": 10.8, "sh600519": 10.0}}))
+    r = swing.run_scan(datetime(2026, 12, 14, 10, 0, tzinfo=CN))
+    assert hist_calls() == 0 and r["pool"] == 2 and r["failed"] == 0 and r["trading"] and r["data_date"] == "2026-12-14"
+    assert swing._hist["sz300364"][1][-1]["t"] == "2026-12-11"                                         # 盘中不往历史里接
+
+    calls.clear()                                                                                     # 除权除息：昨收和存着的最后一根对不上，只重取这一只
+    monkeypatch.setattr(swing, "_http_get", _scan_fake(calls, day={"ts": "20261214103000", "pc": {"sz300364": 9.6, "sh600519": 10.0}}))
+    swing.run_scan(datetime(2026, 12, 14, 10, 30, tzinfo=CN))
+    assert hist_calls("sz300364") == 1 and hist_calls("sh600519") == 0
+
+    calls.clear()                                                                                     # 中间漏了交易日（12-15 没扫到）：重取
+    monkeypatch.setattr(swing, "_http_get", _scan_fake(calls, day={"ts": "20261216100000", "pc": {"sh600519": 10.0}}))
+    swing.run_scan(datetime(2026, 12, 16, 10, 0, tzinfo=CN))
+    assert hist_calls("sh600519") == 1
+
+    swing._hist["sz000001"] = ("2026-11-01", [])                                                      # 很久没再进名单的：清掉
+    swing.run_scan(datetime(2026, 12, 16, 10, 5, tzinfo=CN))
+    assert "sz000001" not in swing._hist and "sh600519" in swing._hist
+
+
+def test_gap_check_only_treats_weekends_as_continuous():
+    assert swing._gap_ok("2026-12-10", "2026-12-11") and swing._gap_ok("2026-12-11", "2026-12-14")
+    assert not swing._gap_ok("2026-12-09", "2026-12-11") and not swing._gap_ok("2026-12-11", "2026-12-15") and not swing._gap_ok("坏的", "2026-12-11")
 
 
 def test_scan_gives_up_instead_of_hammering_when_the_history_source_refuses(monkeypatch):
@@ -234,6 +268,24 @@ def test_scan_gives_up_instead_of_hammering_when_the_history_source_refuses(monk
     with pytest.raises(QuoteError):
         swing.run_scan(datetime(2026, 12, 11, 15, 30, tzinfo=CN))
     assert len([u for u in calls if "fqkline" in u]) == 4                                             # 两只各试两个地址就停，第三只不再去撞
+
+
+def test_an_address_that_keeps_failing_is_dropped_for_the_rest_of_the_scan(monkeypatch):
+    calls = []
+
+    def fake(url, headers, enc):
+        calls.append(url)
+        if "proxy.finance.qq.com" in url and "fqkline" in url:
+            return kline_text("sz300364", flat(40))
+        raise ConnectionError()
+
+    monkeypatch.setattr(swing, "_http_get", fake)
+    monkeypatch.setattr(swing.time, "sleep", lambda s: None)
+    monkeypatch.setattr(swing, "URL_GIVE_UP", 2)
+    b = dict(bar(40, 10, 10.2, 9.8, 10), t="2026-12-11", pc=10.0)
+    for i in range(5):
+        swing._history({"sym": "sz30036%d" % i, "code": "300364"}, b)
+    assert len([u for u in calls if "//ifzq.gtimg.cn" in u]) == 2 and len([u for u in calls if "proxy.finance" in u]) == 5
 
 
 def test_history_requests_are_rate_limited(monkeypatch):

@@ -18,7 +18,7 @@
 逐只对照买点条件，放在后台线程里跑，结果缓存起来。
 
 对上游要客气：实测一次性并发取上千只股票的日 K，腾讯会把那个地址整个拒掉（501），连带别的页面的日 K 也取不到。所以：
-  历史日 K 每只股票每天只取一次（记在内存里），而且限速（每秒几只）、连续失败就停，不硬撞；
+  历史日 K 每只股票只取一次，之后一直存着用（文件里），每天收盘后自己把当天那根接上去；要取也是限速的（每秒 2 只）、连续失败就停，不硬撞；
   今天这一根用批量行情拼（一次请求几十只），之后的每次扫描只有二三十个请求。
 """
 from __future__ import annotations
@@ -30,7 +30,7 @@ import threading
 import time
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -45,7 +45,9 @@ KLINE_URLS = ("https://ifzq.gtimg.cn/appstock/app/fqkline/get?param={sym},day,,,
               "https://proxy.finance.qq.com/ifzqgtimg/appstock/app/newfqkline/get?param={sym},day,,,{n},qfq")
 QUOTE_URL = "https://qt.gtimg.cn/q="
 QUOTE_BATCH = 60
-HIST_RATE = 5.0                  # 历史日 K 每秒最多取几只
+HIST_RATE = 2.0                  # 历史日 K 每秒最多取几只
+URL_GIVE_UP = 5                  # 某个日 K 地址连续失败这么多次：这一轮扫描里不再用它
+KEEP_DAYS = 30                   # 存着的历史里，这么多天没再进过活跃股名单的股票清掉
 GIVE_UP = 15                     # 连续这么多只取不到就停（多半是被上游限了，再撞只会更糟）
 log = logging.getLogger("t0.swing")
 
@@ -255,23 +257,48 @@ def _throttle() -> None:
         time.sleep(wait)
 
 
-def _history(row: dict[str, Any], today: str) -> list[dict[str, Any]]:
+_url_fail: dict[str, int] = {}                                  # 日 K 地址 → 连续失败次数（每轮扫描开始时清零）
+
+
+def _gap_ok(last: str, today: str) -> bool:
+    """存着的最后一根和今天之间没有漏掉工作日（只隔着周末算连续；隔着节假日的话宁可重取）。"""
+    try:
+        d, end = date.fromisoformat(last) + timedelta(days=1), date.fromisoformat(today)
+    except ValueError:
+        return False
+    while d < end:
+        if d.weekday() < 5:
+            return False
+        d += timedelta(days=1)
+    return True
+
+
+def _history(row: dict[str, Any], bar: dict[str, Any]) -> list[dict[str, Any]]:
+    """今天之前的日 K。历史不会变，所以取过一次就一直存着用，每天收盘后自己把当天那根接上去（见 run_scan），不再去问上游。
+    只有三种情况才去取：没存过；中间漏了交易日；存着的最后一根收盘价和行情里的"昨收"对不上（除权除息后前复权价整体变了）。"""
     hit = _hist.get(row["sym"])
-    if hit and hit[0] == today:
-        return hit[1]
+    if hit:
+        before = [b for b in hit[1] if b["t"] < bar["t"]]
+        pc = bar.get("pc") or 0
+        if len(before) >= MIN_BARS - 1 and _gap_ok(before[-1]["t"], bar["t"]) and pc > 0 and abs(before[-1]["c"] / pc - 1) < 0.002:
+            return before
     last: Exception | None = None
     for url in KLINE_URLS:
+        if _url_fail.get(url, 0) >= URL_GIVE_UP:
+            continue
         _throttle()
         try:
             bars = klines.parse_tencent_day(_http_get(url.format(sym=row["sym"], n=SCAN_BARS), UA, "utf-8"), row["code"])["bars"]
-            _hist[row["sym"]] = (today, bars)
-            return bars
+            _url_fail[url] = 0
+            _hist[row["sym"]] = (bar["t"], bars)
+            return [b for b in bars if b["t"] < bar["t"]]
         except QuoteError as e:
             if e.not_found:
                 raise
             last = e
         except Exception as e:
             last = e
+            _url_fail[url] = _url_fail.get(url, 0) + 1
     raise last or QuoteError("取不到日 K")
 
 
@@ -288,7 +315,7 @@ def parse_today(text: str) -> dict[str, dict[str, Any]]:
             o, h, low, c, v = float(f[5]), float(f[33]), float(f[34]), float(f[3]), float(f[6])
             if len(ts) < 8 or min(o, h, low, c) <= 0 or h < low:
                 continue
-            out[sym] = {"t": f"{ts[:4]}-{ts[4:6]}-{ts[6:8]}", "o": o, "h": h, "l": low, "c": c, "v": v}
+            out[sym] = {"t": f"{ts[:4]}-{ts[4:6]}-{ts[6:8]}", "o": o, "h": h, "l": low, "c": c, "v": v, "pc": float(f[4] or 0)}
         except (IndexError, ValueError):
             continue
     return out
@@ -303,7 +330,7 @@ def fetch_today(pool: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
 
 def _scan_one(row: dict[str, Any], now: datetime, bar: dict[str, Any]) -> dict[str, Any] | None:
     """取不到历史日 K 会抛异常（调用方记一笔"没取到"）；取到了但不符合任何买点条件返回 None。"""
-    bars = [b for b in _history(row, now.date().isoformat()) if b["t"] < bar["t"]] + [bar]      # 历史 + 行情拼出来的今天这一根
+    bars = _history(row, bar) + [{k: bar[k] for k in ("t", "o", "h", "l", "c", "v")}]           # 历史 + 行情拼出来的今天这一根
     a = analyze(bars, day_fraction(now, bar["t"]), row["turnover"])
     if not a:
         return None
@@ -318,8 +345,7 @@ def run_scan(now: datetime | None = None) -> dict[str, Any]:
     pool, total = fetch_pool()
     today_bars = fetch_today(pool)
     pool = [r for r in pool if r["sym"] in today_bars]
-    for k in [k for k, v in _hist.items() if v[0] != now.date().isoformat()]:
-        _hist.pop(k, None)                                                 # 昨天取的历史：扔掉
+    _url_fail.clear()
     with _lock:
         _state["done"], _state["total"] = 0, len(pool)
     failed, streak = [0], [0]
@@ -347,6 +373,14 @@ def run_scan(now: datetime | None = None) -> dict[str, Any]:
     dates = [b["t"] for b in today_bars.values()]
     data_date = max(set(dates), key=dates.count) if dates else ""          # 行情是哪天的（节假日、周末扫到的是上一个交易日）
     today = now.date().isoformat()
+    if not (in_session(now) and data_date == today):                       # 这一天已经走完：把这根接到存着的历史后面，下个交易日就不用再取
+        for r in pool:
+            hit, b = _hist.get(r["sym"]), today_bars[r["sym"]]
+            if hit:
+                _hist[r["sym"]] = (b["t"], ([x for x in hit[1] if x["t"] < b["t"]] + [{k: b[k] for k in ("t", "o", "h", "l", "c", "v")}])[-SCAN_BARS:])
+    old = (now.date() - timedelta(days=KEEP_DAYS)).isoformat()
+    for k in [k for k, v in _hist.items() if v[0] < old]:
+        _hist.pop(k, None)                                                 # 很久没再进名单的：清掉，文件不会越长越大
     return {"at": now.strftime("%Y-%m-%d %H:%M"), "day": today, "data_date": data_date,
             "trading": in_session(now) and data_date == today, "market_total": total, "pool": len(pool), "failed": failed[0],
             "items": hits, "all_ok": sum(1 for x in hits if x["all_ok"]),

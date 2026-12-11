@@ -163,7 +163,7 @@ details.rules p{color:var(--ink2);font-size:13px;margin:12px 0 0}
     $('scanProg').hidden=!(s&&s.running);
     if(s&&s.running){
       $('scanProg').querySelector('i').style.transform='scaleX('+(s.total?Math.round(s.done/s.total*100):3)/100+')';
-      $('scanProgText').textContent=s.total?'正在对照：'+s.done+' / '+s.total+' 只（每天第一次要逐只取历史日 K，为了不给数据源压力是限速的，大约两三分钟；之后再扫只要几秒）':'正在取全市场的排行……';
+      $('scanProgText').textContent=s.total?'正在对照：'+s.done+' / '+s.total+' 只（没存过历史日 K 的股票要逐只去取，为了不给数据源压力是限速的；第一次要几分钟，取过的会一直存着，之后每次只要几秒）':'正在取全市场的排行……';
     }
     if(!r){t.innerHTML='<tr><td class="empty">'+(s&&s.error?esc(s.error):s&&s.running?'第一次扫描，稍等一下。':'还没有扫描结果。')+'</td></tr>';$('scanAt').textContent='';return}
     $('scanAt').textContent='扫描于 '+r.at+(r.trading?'（盘中，量是折算的；每 30 分钟自动扫一次）':'（'+(r.data_date&&r.data_date!==r.day?'行情是 '+r.data_date+' 的':'已收盘')+'，下次开盘后 9:40 再扫）');
