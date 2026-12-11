@@ -442,9 +442,12 @@ canvas{display:block;width:100%;touch-action:pan-y}
     Promise.all([api('me').catch(function(){return null}),api('stocks')]).then(function(r){
       if(r[0]&&r[0].user)KEYBASE='t0-helper-v4:'+r[0].user;                 // 和「做T助手」共用"上次选的股票"
       stocks=(r[1].stocks||[]).filter(function(s){return /^\d{6}$/.test(s.code)});
-      var want=new URLSearchParams(location.search).get('code')||LSget(KEYBASE+':sel')||'';
-      code=stocks.some(function(s){return s.code===want})||IDX.some(function(x){return x[0]===want})?want:(stocks[0]?stocks[0].code:IDX[0][0]);
+      var qs=new URLSearchParams(location.search),want=qs.get('code')||LSget(KEYBASE+':sel')||'';
+      /* 从「短线筛选」点过来的股票多半不在我的股票里：也让看，放在单独一组里，不改"上次选的股票" */
+      var extra=/^\d{6}$/.test(qs.get('code')||'')&&!stocks.some(function(s){return s.code===qs.get('code')})?qs.get('code'):'',exName=(qs.get('name')||'').slice(0,20);
+      code=extra||(stocks.some(function(s){return s.code===want})||IDX.some(function(x){return x[0]===want})?want:(stocks[0]?stocks[0].code:IDX[0][0]));
       $('sym').innerHTML=(stocks.length?'<optgroup label="我的股票">'+stocks.map(function(s){return '<option value="'+esc(s.code)+'"'+(s.code===code?' selected':'')+'>'+esc(s.name)+'（'+esc(s.code)+'）</option>'}).join('')+'</optgroup>':'')+
+        (extra?'<optgroup label="临时查看（不在我的股票里）"><option value="'+esc(extra)+'" selected>'+esc(exName||extra)+'（'+esc(extra)+'）</option></optgroup>':'')+
         '<optgroup label="大盘指数">'+IDX.map(function(x){return '<option value="'+x[0]+'"'+(x[0]===code?' selected':'')+'>'+x[1]+'</option>'}).join('')+'</optgroup>';
       modeUI();
       setTab(tab);

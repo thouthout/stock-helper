@@ -53,12 +53,14 @@ var T0_FETCH = window.fetch;                      // 先留一份原始的 fetch
     // 钥匙
     key: '<circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3 21 2"/><path d="M16 7l3 3"/><path d="M18.5 4.5l2 2"/>',
     spark: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
+    filter: '<path d="M3 5h18l-7 8v6l-4 2v-8z"/>',
     users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>'
   };
 
   var ITEMS = [
     { file: 'index.html', label: '做T助手', href: './', icon: 'trend' },
     { file: 'chart.html', label: 'K线指标', href: 'chart.html', icon: 'candle' },
+    { file: 'swing.html', label: '短线筛选', html: '短线<i>筛选</i>', href: 'swing.html', icon: 'filter' },
     { file: 'journal.html', label: '复盘记录', href: 'journal.html', icon: 'bars' },
     { file: 'holdings.html', label: '我的持仓', html: '<i>我的</i>持仓', href: 'holdings.html', icon: 'wallet' },      // html：手机上藏掉「我的」，只留「持仓」
     { file: 'stocks.html', label: '股票管理', href: 'stocks.html', icon: 'list' }

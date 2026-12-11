@@ -40,6 +40,7 @@ from . import shareholders
 from . import chips
 from . import similar
 from . import volcmp
+from . import swing
 from . import skills
 from . import search as stock_search
 
@@ -1200,6 +1201,28 @@ def put_cash(body: CashIn, user: str = Depends(current_user)):
     with db.pool.connection() as conn:  # type: ignore[union-attr]
         conn.execute("update account set cash = %s where user_name = %s", (body.cash, user))
     return {"cash": float(body.cash) if body.cash is not None else None}
+
+
+@app.get("/api/swing")
+def get_swing(rescan: bool = False, user: str = Depends(current_user)):
+    """短线筛选：全市场活跃股里，现在符合文章里哪条买点条件的股票。扫描在后台跑，没扫完时先返回进度。"""
+    return dict(swing.get_scan(force=rescan), rules=swing.RULES,
+                pool_rule={"min_turnover": swing.MIN_TURNOVER, "min_amount_yi": swing.MIN_AMOUNT_WAN / 1e4, "max_pool": swing.MAX_POOL})
+
+
+@app.get("/api/swing/mine")
+def get_swing_mine(user: str = Depends(current_user)):
+    """短线筛选：自己股票表里的股票（含持仓，带成本），买点和离场信号都对照。"""
+    wait = _quote_rate(user, time.monotonic())
+    if wait:
+        raise HTTPException(429, f"取行情太频繁了（每分钟最多 {QUOTE_LIMIT} 次），{wait} 秒后再试", headers={"Retry-After": str(wait)})
+    with db.pool.connection() as conn:  # type: ignore[union-attr]
+        rows = conn.execute("select s.code, s.name, h.shares, h.cost_price from stock s "
+                            "left join holding h on h.user_name = s.user_name and h.code = s.code "
+                            "where s.user_name = %s order by (h.code is null), s.created_at, s.code", (user,)).fetchall()
+    items = [{"code": r["code"], "name": r["name"], "shares": r["shares"],
+              "cost": float(r["cost_price"]) if r["cost_price"] is not None else None} for r in rows]
+    return {"items": swing.mine(items)}
 
 
 @app.get("/api/marketflow")

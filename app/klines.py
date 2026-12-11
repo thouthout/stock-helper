@@ -137,9 +137,24 @@ def parse_tencent_day(text: str, code: str) -> dict[str, Any]:
     return {"code": code, "period": "day", "bars": bars, "source": "tencent", "adjusted": bool(node.get("qfqday"))}
 
 
-def fetch_tencent_day(code: str, period: str = "day") -> dict[str, Any]:
-    url = f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={symbol(code)},day,,,{MAX_BARS},qfq"
-    return parse_tencent_day(_http_get(url, UA, "utf-8"), code)
+# 日 K 的三个地址，给的是同一份数据。web.ifzq 那个出过整条路径拒绝访问（501）的情况，所以留两个备用的
+DAY_URLS = (
+    "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={sym},day,,,{n},qfq",
+    "https://ifzq.gtimg.cn/appstock/app/fqkline/get?param={sym},day,,,{n},qfq",
+    "https://proxy.finance.qq.com/ifzqgtimg/appstock/app/newfqkline/get?param={sym},day,,,{n},qfq",      # 每行后面多几列（换手率、成交额），解析时只用前 6 列
+)
+
+
+def fetch_tencent_day(code: str, period: str = "day", which: int = 0) -> dict[str, Any]:
+    return parse_tencent_day(_http_get(DAY_URLS[which].format(sym=symbol(code), n=MAX_BARS), UA, "utf-8"), code)
+
+
+def fetch_tencent_day_b(code: str, period: str = "day") -> dict[str, Any]:
+    return fetch_tencent_day(code, period, 1)
+
+
+def fetch_tencent_day_c(code: str, period: str = "day") -> dict[str, Any]:
+    return fetch_tencent_day(code, period, 2)
 
 
 def fetch_sina_kline(code: str, period: str) -> dict[str, Any]:
@@ -200,7 +215,7 @@ def get_kline(code: str, period: str) -> dict[str, Any]:
     if period not in PERIODS:
         raise QuoteError("周期只支持 m5（5 分钟）、m15（15 分钟）和 day（日 K）")
     if period == "day":
-        return _get(f"k:day:{code}", code, period, (("腾讯日K", fetch_tencent_day),))
+        return _get(f"k:day:{code}", code, period, (("腾讯日K", fetch_tencent_day), ("腾讯日K备用", fetch_tencent_day_b), ("腾讯日K备用2", fetch_tencent_day_c)))
     return _get(f"k:{period}:{code}", code, period, (("腾讯K线", fetch_tencent_kline), ("新浪K线", fetch_sina_kline)))
 
 

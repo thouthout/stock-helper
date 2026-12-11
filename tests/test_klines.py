@@ -210,3 +210,24 @@ def test_daily_endpoint_uses_only_the_daily_feed(client, monkeypatch):
     assert len(urls) == 1 and "fqkline/get?param=sz300364,day,,," in urls[0] and urls[0].endswith(",qfq")
     assert client.get("/api/kline", params={"code": CODE, "period": "week"}).status_code == 422
     assert 'data-tab="day"' in client.get("/chart.html").text
+
+
+def test_daily_bars_fall_back_to_the_other_tencent_addresses(monkeypatch):
+    """web.ifzq 那个地址出过整条路径 501 的情况：换同一份数据的另外两个地址。"""
+    import json as _json
+
+    calls = []
+    rows = [["2026-12-10", "22.88", "23.03", "23.35", "22.40", "453837.00", {}, "6.87", "104178.42", ""]]      # 第三个地址每行多几列
+
+    def fake(url, headers, enc):
+        calls.append(url)
+        if "proxy.finance.qq.com" not in url:
+            raise ConnectionError()
+        return _json.dumps({"data": {"sz300364": {"qfqday": rows}}})
+
+    monkeypatch.setattr(klines, "_http_get", fake)
+    klines._cache.clear(); klines._down_until.clear()
+    k = klines.get_kline("300364", "day")
+    assert k["bars"] == [{"t": "2026-12-10", "o": 22.88, "h": 23.35, "l": 22.4, "c": 23.03, "v": 453837.0}]
+    assert [u.split("/")[2] for u in calls] == ["web.ifzq.gtimg.cn", "ifzq.gtimg.cn", "proxy.finance.qq.com"]
+    klines._cache.clear(); klines._down_until.clear()
