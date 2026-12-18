@@ -66,7 +66,22 @@ td.code{font-variant-numeric:tabular-nums;font-weight:600}
 td.act{white-space:nowrap;text-align:right}
 td.act>*{margin-left:6px}
 /* 手机上：去掉「记录天数」「成交笔数」「最近一天」三列、不再强制最小宽度，删除按钮才不会被挤到屏幕外 */
-@media (max-width:560px){table{min-width:0}th:nth-child(4),td:nth-child(4),th:nth-child(5),td:nth-child(5),th:nth-child(6),td:nth-child(6){display:none}td:nth-child(2){white-space:nowrap}td{padding-right:6px}td.act{padding-right:0}td.act>*{margin-left:4px}}
+@media (max-width:560px){#list table{min-width:0}#list th:nth-child(4),#list td:nth-child(4),#list th:nth-child(5),#list td:nth-child(5),#list th:nth-child(6),#list td:nth-child(6){display:none}#list td:nth-child(2){white-space:nowrap}td{padding-right:6px}td.act{padding-right:0}td.act>*{margin-left:4px}}
+/* 今日涨停 / 跌停 */
+.up{color:#d1242f}.down{color:#1a7f4b}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .up{color:#ff7b72}:root:not([data-theme="light"]) .down{color:#56d364}}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{font:inherit;font-size:14px;border:0;background:var(--surface);color:var(--ink2);padding:7px 16px;cursor:pointer}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{background:var(--ink);color:var(--surface);font-weight:600}
+.seg button b{margin-left:6px;font-variant-numeric:tabular-nums}
+#limits table{min-width:860px}
+#limits td{white-space:nowrap;font-variant-numeric:tabular-nums}
+#limits td .cd{display:block;font-size:12px;color:var(--ink2)}
+#limits td a.nm{color:var(--ink);font-weight:600;text-decoration:none}
+#limits td a.nm:hover{color:var(--accent)}
+#limits .in{color:var(--ink2);font-size:12px}
+#limits .bd{display:inline-block;min-width:24px;text-align:center;border-radius:999px;padding:0 7px;font-size:12px;font-weight:600;background:var(--accent-bg);color:var(--accent)}
 .empty{color:var(--ink2);padding:8px 0}
 .foot{color:var(--ink2);font-size:12px;margin-top:20px}
 </style>
@@ -93,6 +108,17 @@ td.act>*{margin-left:6px}
   </div>
   </div>
 
+  <div class="card" id="limits" style="margin-top:20px">
+    <h2>今日涨停 / 跌停<small id="limAt"></small></h2>
+    <div class="row2" style="margin:0 0 10px">
+      <span class="seg" id="limTabs"><button type="button" data-k="up">涨停<b id="nUp"></b></button><button type="button" data-k="down">跌停<b id="nDown"></b></button></span>
+      <button class="btn sm" type="button" id="limRefresh">刷新</button>
+      <span class="hint msg" id="limMsg" role="status"></span>
+    </div>
+    <div id="limList"><div class="empty">加载中…</div></div>
+    <div class="hint" style="margin-top:10px">数据来自东方财富的涨停池、跌停池，只算现在还封着板的，和别的软件可能差几家。这只是当天的名单，不是买卖建议；涨停的票当天多半买不进，跌停的多半卖不出。点股票名看分时和 K 线，「加入」是加到上面「我的股票」里。</div>
+  </div>
+
   <p class="foot">删除一只股票会同时永久删除它名下所有的交易记录和笔记，删除前会让你确认，删除后无法恢复。还在「我的持仓」里的股票删不了，要先到我的持仓里把它去掉。</p>
 </div>
 
@@ -100,6 +126,7 @@ td.act>*{margin-left:6px}
 (function(){
   var $=function(id){return document.getElementById(id)};
   var esc=function(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
+  var stocks=[];                                // 我的股票（load() 填进来）
   var results=[],lookTimer=null,lookSeq=0;      // results：最近一次搜到的 [{code,name,market,added}]
 
   function say(el,text,kind){el.textContent=text||'';el.className='hint msg'+(kind?' '+kind:'')}
@@ -127,10 +154,59 @@ td.act>*{margin-left:6px}
       }).join('')+'</tbody></table></div>';
   }
 
+  /* ---- 今日涨停 / 跌停 ---- */
+  var lim={up:null,down:null},limKind='up',limJump=false;
+  function num(v,d){return v==null?'—':Number(v).toFixed(d==null?2:d)}
+  function hm(t){return t?esc(t.slice(0,5)):'—'}
+  function renderLimits(){
+    var d=lim[limKind],up=limKind==='up';
+    [].forEach.call($('limTabs').children,function(b){b.className=b.getAttribute('data-k')===limKind?'on':''});
+    $('nUp').textContent=lim.up?lim.up.total:'';$('nDown').textContent=lim.down?lim.down.total:'';
+    if(!d){return}
+    $('limAt').textContent=d.date+(d.missing?'　东财这次少给了 '+d.missing+' 只':'');
+    if(!d.items.length){$('limList').innerHTML='<div class="empty">'+d.date+' 没有'+(up?'涨停':'跌停')+'的股票。</div>';return}
+    var have={};stocks.forEach(function(s){have[s.code]=1});
+    $('limList').innerHTML='<div class="tbl"><table><thead><tr><th>股票</th><th class="n">现价</th><th class="n">涨跌</th><th class="n" title="'+(up?'连续涨停的天数':'连续跌停的天数')+'">'+(up?'连板':'连跌停')+'</th>'+
+      (up?'<th class="n">首次封板</th>':'')+'<th class="n">最后封板</th><th class="n" title="'+(up?'封住以后又被打开的次数':'跌停以后又被撬开的次数')+'">'+(up?'炸板':'开板')+'</th><th class="n" title="现在挂在'+(up?'涨停价上的买单':'跌停价上的卖单')+'金额">封单</th>'+
+      '<th class="n">成交额</th><th class="n">换手率</th><th class="n">流通市值</th><th></th></tr></thead><tbody>'+
+      d.items.map(function(x){
+        return '<tr data-code="'+esc(x.code)+'"><td><a class="nm" href="chart.html?code='+encodeURIComponent(x.code)+'&name='+encodeURIComponent(x.name)+'" title="看分时和 K 线">'+esc(x.name||x.code)+'</a><span class="cd">'+esc(x.code)+(x.industry?' · '+esc(x.industry):'')+'</span></td>'+
+          '<td class="n">'+num(x.price)+'</td><td class="n '+(x.pct>0?'up':x.pct<0?'down':'')+'">'+(x.pct>0?'+':'')+num(x.pct)+'%</td>'+
+          '<td class="n"><span class="bd"'+(x.stat?' title="'+esc(x.stat)+'"':'')+'>'+x.boards+'</span></td>'+
+          (up?'<td class="n">'+hm(x.first_time)+'</td>':'')+'<td class="n">'+hm(x.last_time)+'</td><td class="n">'+(x.opens||'—')+'</td>'+
+          '<td class="n">'+(x.seal_yi==null?'—':num(x.seal_yi)+' 亿')+'</td><td class="n">'+(x.amount_yi==null?'—':num(x.amount_yi)+' 亿')+'</td>'+
+          '<td class="n">'+(x.turnover==null?'—':num(x.turnover)+'%')+'</td><td class="n">'+(x.float_mcap_yi==null?'—':num(x.float_mcap_yi,0)+' 亿')+'</td>'+
+          '<td class="act">'+(have[x.code]?'<span class="in">已在我的股票</span>':'<button class="btn sm ladd" type="button">加入</button>')+'</td></tr>';
+      }).join('')+'</tbody></table></div>';
+  }
+  function loadLimits(){
+    say($('limMsg'),'');
+    return Promise.all(['up','down'].map(function(k){
+      return req('api/limits?kind='+k).then(function(r){
+        if(!r.ok)throw new Error(detail(r.json,'涨停 / 跌停列表加载失败 '+r.status));
+        lim[k]=r.json;
+      });
+    })).then(function(){renderLimits();if(limJump){limJump=false;$('limits').scrollIntoView({block:'start'})}}).catch(function(e){say($('limMsg'),e.message,'bad');if(!lim[limKind])$('limList').innerHTML='';renderLimits()});
+  }
+  $('limTabs').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;limKind=b.getAttribute('data-k');renderLimits()});
+  $('limRefresh').addEventListener('click',loadLimits);
+  $('limList').addEventListener('click',function(e){
+    var b=e.target.closest('.ladd');if(!b)return;
+    var code=b.closest('tr').getAttribute('data-code');b.disabled=true;
+    req('api/stocks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:code})}).then(function(r){
+      if(!r.ok)throw new Error(detail(r.json,'加入失败 '+r.status));
+      say($('limMsg'),'已加入 '+code,'ok');return load();
+    }).catch(function(e){b.disabled=false;say($('limMsg'),e.message,'bad')});
+  });
+  (function(){                                                   // 从「做T助手」点涨停 / 跌停过来：切到那一栏并滚过去
+    var k=new URLSearchParams(location.search).get('limit');
+    if(k==='up'||k==='down'){limKind=k;limJump=true}        // 等列表出来再滚，不然位置会被后面撑开的内容顶走
+  })();
+
   function load(){
     return Promise.all([req('api/stocks'),req('api/me')]).then(function(r){
       if(!r[0].ok)throw new Error(detail(r[0].json,'加载失败 '+r[0].status));
-      stocks=r[0].json.stocks||[];render();
+      stocks=r[0].json.stocks||[];render();renderLimits();
       if(r[1].ok&&r[1].json)$('who').textContent='当前账号：'+r[1].json.user+'（只显示你自己的股票）';
     }).catch(function(e){say($('listMsg'),e.message,'bad');$('list').innerHTML=''});
   }
@@ -195,7 +271,7 @@ td.act>*{margin-left:6px}
     var b=e.target.closest('.del');if(!b)return;
     del(b.closest('tr').getAttribute('data-code'));
   });
-  load();
+  load();loadLimits();
 })();
 </script>
 </body>

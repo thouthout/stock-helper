@@ -50,6 +50,7 @@ h1{font-size:26px;margin:0 0 4px;font-weight:650}
 .mkt .mrow+.mrow{margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
 .mkt .mrow>span{display:inline-flex;align-items:baseline;gap:6px;padding:0 16px;border-left:1px solid var(--line);white-space:nowrap}
 .mkt .mrow>span:first-child{padding-left:0;border-left:0}
+.mkt a.lk{color:inherit;text-decoration:none;border-bottom:1px dashed var(--line);cursor:pointer}.mkt a.lk:hover{border-bottom-color:var(--accent)}.mkt a.lk+a.lk{margin-left:8px}
 .mkt b{color:var(--ink);font-size:17px;font-weight:700;letter-spacing:-.01em}.mkt b.up{color:var(--up)}.mkt b.down{color:var(--down)}
 .mkt .idx a{display:contents;color:inherit;text-decoration:none;cursor:pointer}.mkt .idx:has(a):hover{text-decoration:underline;text-underline-offset:3px}
 .mkt .idx b{font-size:15px}.mkt .idx i{font-style:normal;font-weight:600}.mkt .idx i.up{color:var(--up)}.mkt .idx i.down{color:var(--down)}
@@ -1136,7 +1137,7 @@ label.autochk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color
     if(m.diff!=null)h.push('<span>较昨天'+(m.closed?'全天':'同一时刻')+' <b class="'+c(m.diff)+'">'+yiS(m.diff)+'</b><span class="pill '+(c(m.diff)||'flat')+'">'+w+'</span></span>');
     if(!m.closed&&m.est_full!=null)h.push('<span title="昨天全天 × 今天到现在 ÷ 昨天同一时刻，只是按比例外推">按比例估全天 <b>'+yi(m.est_full)+'</b>较昨天全天 <b class="'+c(m.est_diff)+'">'+yiS(m.est_diff)+'</b></span>');
     if(m.breadth)h.push('<span>涨 <b class="up">'+fmt(m.breadth.up)+'</b>跌 <b class="down">'+fmt(m.breadth.down)+'</b></span>');
-    if(m.limits)h.push('<span title="东方财富的口径，可能和别的软件差几家">涨停 <b class="up">'+fmt(m.limits.up)+'</b>跌停 <b class="down">'+fmt(m.limits.down)+'</b></span>');
+    if(m.limits)h.push('<span title="东方财富的口径，可能和别的软件差几家"><a class="lk" href="stocks.html?limit=up" title="看今天涨停的股票列表">涨停 <b class="up">'+fmt(m.limits.up)+'</b></a><a class="lk" href="stocks.html?limit=down" title="看今天跌停的股票列表">跌停 <b class="down">'+fmt(m.limits.down)+'</b></a></span>');
     h.push('<span class="src">'+(today?'':m.date+' ')+m.time+(m.closed?' 已收盘':'')+' · 腾讯财经（涨停跌停：东方财富），成交额和涨跌家数不含北交所</span>');
     /* 上面一行：几个指数的点位和涨跌幅 */
     var ix=(m.indexes||[]).map(function(x){var k=c(x.pct);var inner=esc(x.name)+' <b class="'+k+'">'+x.price.toFixed(2)+'</b><i class="'+k+'">'+(x.pct>0?'+':x.pct<0?'−':'')+Math.abs(x.pct).toFixed(2)+'%</i>';

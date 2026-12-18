@@ -41,6 +41,7 @@ from . import chips
 from . import similar
 from . import volcmp
 from . import swing
+from . import limits
 from . import skills
 from . import search as stock_search
 
@@ -1234,6 +1235,20 @@ def get_market_flow(user: str = Depends(current_user)):
         raise HTTPException(429, f"取行情太频繁了（每分钟最多 {QUOTE_LIMIT} 次），{wait} 秒后再试", headers={"Retry-After": str(wait)})
     try:
         return fundflow.get_market_flow()
+    except quotes.QuoteError as e:
+        raise HTTPException(502, str(e))
+
+
+@app.get("/api/limits")
+def get_limits(kind: str = "up", user: str = Depends(current_user)):
+    """今天的涨停（kind=up）或跌停（kind=down）股票列表，东方财富的口径。"""
+    if kind not in limits.KINDS:
+        raise HTTPException(422, "kind 只能是 up（涨停）或 down（跌停）")
+    wait = _quote_rate(user, time.monotonic())
+    if wait:
+        raise HTTPException(429, f"取行情太频繁了（每分钟最多 {QUOTE_LIMIT} 次），{wait} 秒后再试", headers={"Retry-After": str(wait)})
+    try:
+        return limits.get(kind)
     except quotes.QuoteError as e:
         raise HTTPException(502, str(e))
 
